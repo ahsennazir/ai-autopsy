@@ -1,0 +1,43 @@
+:root {
+  --bg: #f8f8f5;
+  --panel: #ffffff;
+  --panel-hover: #f1f1ed;
+  --text: #555555;
+  --text-h: #111111;
+  --text-soft: #8a8a8a;
+  --border-strong: #9a9a92;
+  --danger: #b42318;
+  --grid-line: rgba(17, 17, 17, 0.06);
+  --shadow-block: #d8d8d0;
+  --sans:
+    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI',
+    sans-serif;
+  --mono:
+    'SFMono-Regular', 'Roboto Mono', 'Cascadia Code', Consolas, monospace;
+
+  color: var(--text);
+  background: var(--bg);
+  font-family: var(--sans);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  min-width: 320px;
+  margin: 0;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+#root {
+  min-height: 100svh;
+}
