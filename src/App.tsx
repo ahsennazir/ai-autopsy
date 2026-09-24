@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import * as ort from 'onnxruntime-web'
 import { Reader } from 'protobufjs/minimal'
 import './App.css'
@@ -23,6 +23,7 @@ type ModelGraph = {
 type LoadState = 'idle' | 'loading' | 'ready' | 'error'
 type RunState = 'idle' | 'detecting' | 'running' | 'complete' | 'error'
 type InspectionState = 'idle' | 'running' | 'complete' | 'error'
+type HardwareState = 'idle' | 'detecting' | 'ready' | 'error'
 
 type RuntimeDevice = {
   id: string
@@ -33,10 +34,12 @@ type RuntimeDevice = {
 type TimingStatus = 'reported' | 'fused'
 type OperatorFamily =
   | 'Conv'
+  | 'Data movement'
   | 'Elementwise'
   | 'MatMul'
   | 'Other'
   | 'Pooling'
+  | 'Runtime'
   | 'Shape'
 
 type RankedGroupTime = {
@@ -56,6 +59,16 @@ type DeviceRun = {
   totalStdMs?: number
   error?: string
   note?: string
+  profileEvents?: WebGpuProfileEvent[]
+}
+
+type FusionExecutionItem = {
+  debugTimes?: string
+  id: string
+  label: string
+  paths: string[]
+  reason: string
+  status: 'fused' | 'opportunity' | 'separate'
 }
 
 type WebGpuProfileEvent = {
@@ -68,6 +81,14 @@ type WebGpuProfileEvent = {
 }
 
 const MEASURED_RUNS = 30
+const GLOBAL_OPS = {
+  activations: ['relu', 'leakyrelu', 'gelu', 'sigmoid', 'tanh', 'silu'],
+  compute: ['conv', 'gemm', 'matmul'],
+  merge: ['add'],
+  normalization: ['batchnormalization'],
+  pooling: ['maxpool', 'averagepool', 'globalaveragepool'],
+  structural: ['flatten', 'reshape', 'transpose'],
+}
 
 function readMessage<T>(
   reader: Reader,
@@ -558,7 +579,7 @@ function buildActualProfileRows(
   })
 }
 
-function foldRuntimeResidualIntoPreprocess(
+function appendRuntimeResidualRow(
   rows: RankedGroupTime[],
   deviceId: string,
   totalMs: number,
@@ -572,28 +593,19 @@ function foldRuntimeResidualIntoPreprocess(
 
   if (residualMs <= 0.1) return rows
 
-  const preprocessRow = rows.find((row) => row.label === 'Preprocess')
-
-  if (!preprocessRow) return rows
-
-  const foldedTime = roundMs((preprocessRow.times[deviceId] ?? 0) + residualMs)
-
-  return rows.map((row) =>
-    row === preprocessRow
-      ? {
-          ...row,
-          times: { ...row.times, [deviceId]: foldedTime },
-          stds: { ...row.stds, [deviceId]: totalStdMs },
-          maxMs: Math.max(row.maxMs, foldedTime),
-          reported: { ...row.reported, [deviceId]: true },
-          status: { ...row.status, [deviceId]: 'reported' as TimingStatus },
-          note: {
-            ...row.note,
-            [deviceId]: residualMs > 0 ? 'incl. runtime overhead' : '',
-          },
-        }
-      : row,
-  )
+  return [
+    ...rows,
+    {
+      label: 'Runtime overhead',
+      times: { [deviceId]: residualMs },
+      stds: { [deviceId]: totalStdMs },
+      maxMs: residualMs,
+      selectable: false,
+      reported: { [deviceId]: true },
+      status: { [deviceId]: 'reported' as TimingStatus },
+      note: { [deviceId]: 'unmapped profiler time' },
+    },
+  ]
 }
 
 function groupByLabel(graph: ModelGraph, label: string) {
@@ -666,7 +678,7 @@ function formatFlops(value: number) {
   }
 
   if (value >= 1_000) {
-    return `${(value / 1_000).toFixed(1)} KFLOPs`
+    return `${(value / 1_000).toFixed(1)}k FLOPs`
   }
 
   return `${Math.round(value).toLocaleString()} FLOPs`
@@ -755,6 +767,7 @@ function operatorFamily(opType: string): OperatorFamily {
   if (opType === 'Conv') return 'Conv'
   if (opType === 'Gemm' || opType === 'MatMul') return 'MatMul'
   if (opType.includes('Pool')) return 'Pooling'
+  if (['Concat', 'Transpose'].includes(opType)) return 'Data movement'
   if (opType === 'Flatten' || opType === 'Reshape') return 'Shape'
   if (['Add', 'Sub', 'Div', 'Mul', 'Relu', 'Sigmoid', 'Clip'].includes(opType)) {
     return 'Elementwise'
@@ -764,13 +777,14 @@ function operatorFamily(opType: string): OperatorFamily {
 }
 
 function groupFamily(group: NodeGroup | null): OperatorFamily {
-  if (!group) return 'Other'
+  if (!group) return 'Runtime'
 
   const families = group.nodes.map((node) => operatorFamily(node.opType))
   const priority: OperatorFamily[] = [
     'Conv',
     'MatMul',
     'Pooling',
+    'Data movement',
     'Elementwise',
     'Shape',
   ]
@@ -780,6 +794,236 @@ function groupFamily(group: NodeGroup | null): OperatorFamily {
 
 function smallOpFamily(family: string) {
   return family === 'Elementwise' || family === 'Shape'
+}
+
+function normalizedOpType(opType: string) {
+  return opType.toLowerCase()
+}
+
+function isGlobalOp(opType: string, category: keyof typeof GLOBAL_OPS) {
+  return GLOBAL_OPS[category].includes(normalizedOpType(opType))
+}
+
+function graphNodePath(node: GraphNode) {
+  return netLayerPath(node.name) || node.name || node.opType
+}
+
+function isFusablePair(left: GraphNode, right: GraphNode) {
+  if (isGlobalOp(left.opType, 'compute') && isGlobalOp(right.opType, 'normalization')) {
+    return 'Compute followed by BatchNormalization can often be folded.'
+  }
+
+  if (isGlobalOp(left.opType, 'compute') && isGlobalOp(right.opType, 'activations')) {
+    return 'Compute followed by activation is a common runtime fusion pattern.'
+  }
+
+  if (isGlobalOp(left.opType, 'merge') && isGlobalOp(right.opType, 'activations')) {
+    return 'Add followed by activation is an elementwise fusion pattern.'
+  }
+
+  return ''
+}
+
+function isFusableTriple(first: GraphNode, second: GraphNode, third: GraphNode) {
+  if (
+    isGlobalOp(first.opType, 'compute') &&
+    isGlobalOp(second.opType, 'merge') &&
+    isGlobalOp(third.opType, 'activations')
+  ) {
+    return 'Compute followed by Add and activation is a common residual fusion pattern.'
+  }
+
+  return ''
+}
+
+function strictProfileTerms(node: GraphNode) {
+  return [
+    node.name,
+    graphNodePath(node),
+    ...node.outputs,
+  ]
+    .map(normalizeProfileName)
+    .filter((term) => term.length > 6)
+}
+
+function eventProfileText(event: WebGpuProfileEvent) {
+  return [
+    event.kernelName,
+    event.programName,
+    event.kernelType,
+  ]
+    .map(normalizeProfileName)
+    .join(' ')
+}
+
+function eventMatchesNode(event: WebGpuProfileEvent, node: GraphNode) {
+  const terms = strictProfileTerms(node)
+
+  if (!terms.length || event.sampleIndex < 0) return false
+
+  const eventText = eventProfileText(event)
+
+  return terms.some((term) => eventText.includes(term))
+}
+
+function nodeProfileEvents(
+  node: GraphNode,
+  profileEvents: WebGpuProfileEvent[],
+  scopeNodes: GraphNode[] = [],
+) {
+  const scopedNodes = scopeNodes.filter((scopeNode) => scopeNode.id !== node.id)
+
+  return profileEvents.filter((event) => {
+    if (!eventMatchesNode(event, node)) return false
+
+    return !scopedNodes.some((scopeNode) => eventMatchesNode(event, scopeNode))
+  })
+}
+
+function nodeProfileTimeMs(
+  node: GraphNode,
+  profileEvents: WebGpuProfileEvent[],
+  scopeNodes: GraphNode[] = [],
+) {
+  const events = nodeProfileEvents(node, profileEvents, scopeNodes)
+
+  if (!events.length) return 0
+
+  const sampleDurations = events.reduce((samples, event) => {
+    samples.set(
+      event.sampleIndex,
+      (samples.get(event.sampleIndex) ?? 0) +
+        (event.endTime - event.startTime) / 1_000_000,
+    )
+
+    return samples
+  }, new Map<number, number>())
+
+  return mean([...sampleDurations.values()])
+}
+
+function formatDebugTime(
+  node: GraphNode,
+  profileEvents: WebGpuProfileEvent[],
+  scopeNodes: GraphNode[],
+) {
+  const events = nodeProfileEvents(node, profileEvents, scopeNodes)
+
+  if (!events.length) return `${node.opType} not reported`
+
+  return `${node.opType} ${nodeProfileTimeMs(node, profileEvents, scopeNodes).toFixed(2)} ms`
+}
+
+function nodeHasRuntimeKernel(
+  node: GraphNode,
+  profileEvents: WebGpuProfileEvent[],
+  scopeNodes: GraphNode[],
+) {
+  const events = nodeProfileEvents(node, profileEvents, scopeNodes)
+
+  return events.length > 0
+}
+
+function buildFusionExecutionItems(
+  nodes: GraphNode[],
+  profileEvents: WebGpuProfileEvent[],
+) {
+  const items: FusionExecutionItem[] = []
+  let index = 0
+
+  while (index < nodes.length) {
+    const node = nodes[index]
+    const next = nodes[index + 1]
+    const third = nodes[index + 2]
+    const tripleReason = next && third ? isFusableTriple(node, next, third) : ''
+    const fusionReason = next ? isFusablePair(node, next) : ''
+
+    if (next && third && tripleReason) {
+      const addHasKernel = nodeHasRuntimeKernel(next, profileEvents, nodes)
+      const activationHasKernel = nodeHasRuntimeKernel(third, profileEvents, nodes)
+      const status = addHasKernel || activationHasKernel ? 'opportunity' : 'fused'
+
+      items.push({
+        debugTimes:
+          status === 'opportunity'
+            ? [
+                formatDebugTime(node, profileEvents, nodes),
+                formatDebugTime(next, profileEvents, nodes),
+                formatDebugTime(third, profileEvents, nodes),
+              ].join(' / ')
+            : undefined,
+        id: `${node.id}-${next.id}-${third.id}`,
+        label: `${node.opType} → ${next.opType} → ${third.opType}`,
+        paths: [graphNodePath(node), graphNodePath(next), graphNodePath(third)],
+        reason:
+          status === 'opportunity'
+            ? tripleReason
+            : 'Add/activation tail not emitted by profiler.',
+        status,
+      })
+      index += 3
+      continue
+    }
+
+    if (next && fusionReason) {
+      const rightHasKernel = nodeHasRuntimeKernel(next, profileEvents, nodes)
+      const status = rightHasKernel ? 'opportunity' : 'fused'
+
+      items.push({
+        debugTimes:
+          status === 'opportunity'
+            ? `${formatDebugTime(node, profileEvents, nodes)} / ${formatDebugTime(next, profileEvents, nodes)}`
+            : undefined,
+        id: `${node.id}-${next.id}`,
+        label: `${node.opType} → ${next.opType}`,
+        paths: [graphNodePath(node), graphNodePath(next)],
+        reason:
+          status === 'opportunity'
+            ? fusionReason
+            : 'Follower op not emitted by profiler.',
+        status,
+      })
+      index += 2
+      continue
+    }
+
+    items.push({
+      id: node.id,
+      label: node.opType,
+      paths: [graphNodePath(node)],
+      reason: isGlobalOp(node.opType, 'pooling')
+        ? 'Pooling generally needs a separate kernel.'
+        : isGlobalOp(node.opType, 'compute')
+          ? 'Compute operation emitted as its own runtime kernel.'
+          : 'No conservative fusion pattern applies.',
+      status: nodeHasRuntimeKernel(node, profileEvents, nodes) ? 'separate' : 'fused',
+    })
+    index += 1
+  }
+
+  return items
+}
+
+function isDataMovementNode(node: GraphNode) {
+  return ['Concat', 'Flatten', 'Reshape', 'Squeeze', 'Transpose', 'Unsqueeze']
+    .includes(node.opType)
+}
+
+function familyDisplayName(family: string) {
+  if (family === 'Elementwise') return 'Elementwise ops'
+  if (family === 'MatMul') return 'Matrix multiply'
+  if (family === 'Shape') return 'Shape ops'
+
+  return family
+}
+
+function familyContext(family: string) {
+  if (family === 'Elementwise') return 'Add / Sub / Div / ReLU'
+  if (family === 'Data movement') return 'Transpose / Concat'
+  if (family === 'Shape') return 'Flatten / Reshape'
+  if (family === 'Runtime') return 'ORT / WebGPU'
+
+  return ''
 }
 
 function buildAnalysisRows(
@@ -795,7 +1039,16 @@ function buildAnalysisRows(
       const group = groupByLabel(graph, row.label)
       const timeMs = row.times[deviceId]
       const reported = row.reported?.[deviceId] !== false && timeMs !== undefined
-      const stats = groupStats(graph, group)
+      const stats =
+        group || row.label !== 'Runtime overhead'
+          ? groupStats(graph, group)
+          : {
+              graphConstants: 0,
+              parameters: 0,
+              flops: 0,
+              inputBytes: 0,
+              outputBytes: 0,
+            }
 
       return {
         family: groupFamily(group),
@@ -831,6 +1084,23 @@ function diagnosisSignalClass(
   if (sharePercent >= warmThreshold) return 'signal-warm'
 
   return ''
+}
+
+function impactLabel(sharePercent: number) {
+  if (sharePercent >= 15) return 'HIGH IMPACT'
+  if (sharePercent >= 8) return 'MEDIUM IMPACT'
+
+  return 'LOW IMPACT'
+}
+
+function median(values: number[]) {
+  const sorted = [...values].sort((first, second) => first - second)
+  const middle = Math.floor(sorted.length / 2)
+
+  if (!sorted.length) return 0
+  if (sorted.length % 2) return sorted[middle]
+
+  return (sorted[middle - 1] + sorted[middle]) / 2
 }
 
 function nodeMainLayerName(node: GraphNode) {
@@ -1544,6 +1814,8 @@ function App() {
   const [status, setStatus] = useState<LoadState>('idle')
   const [message, setMessage] = useState('Drop an ONNX model to inspect it.')
   const [runState, setRunState] = useState<RunState>('idle')
+  const [hardwareState, setHardwareState] = useState<HardwareState>('idle')
+  const [runtimeDevices, setRuntimeDevices] = useState<RuntimeDevice[]>([])
   const [deviceMessage, setDeviceMessage] = useState('')
   const [activeGroup, setActiveGroup] = useState('')
   const [deviceRuns, setDeviceRuns] = useState<DeviceRun[]>([])
@@ -1558,6 +1830,40 @@ function App() {
     'Using sample.jpeg as the model input.',
   )
   const [featureMapUrl, setFeatureMapUrl] = useState<string | null>(null)
+  const graphSegmentRefs = useRef(new Map<string, HTMLDivElement>())
+  const graphStageRef = useRef<HTMLDivElement | null>(null)
+
+  async function refreshRuntimeDevices() {
+    setHardwareState('detecting')
+    setDeviceMessage('Detecting NVIDIA, AMD, Intel CPU, and Apple M resources...')
+
+    try {
+      const devices = await detectRuntimeDevices()
+      setRuntimeDevices(devices)
+      setHardwareState(devices.length ? 'ready' : 'error')
+      setDeviceMessage(
+        devices.length
+          ? `Found ${devices.map((device) => device.label).join(', ')}.`
+          : 'No supported runtime found: NVIDIA, AMD, Intel CPU, or Apple M.',
+      )
+
+      return devices
+    } catch (error) {
+      setRuntimeDevices([])
+      setHardwareState('error')
+      setDeviceMessage(
+        error instanceof Error
+          ? error.message
+          : 'Could not detect available hardware.',
+      )
+
+      return []
+    }
+  }
+
+  useEffect(() => {
+    void refreshRuntimeDevices()
+  }, [])
 
   async function loadModel(file: File) {
     setStatus('loading')
@@ -1573,7 +1879,6 @@ function App() {
       setStatus('ready')
       setMessage('Graph loaded.')
       setRunState('idle')
-      setDeviceMessage('')
       setActiveGroup('')
       setDeviceRuns([])
       setRankedTimes([])
@@ -1660,6 +1965,26 @@ function App() {
 
     setSelectedNode(null)
     setSelectedGroupLabel(label)
+    window.requestAnimationFrame(() => {
+      const container = graphStageRef.current
+      const segment = graphSegmentRefs.current.get(label)
+
+      if (!container || !segment) return
+
+      const containerRect = container.getBoundingClientRect()
+      const segmentRect = segment.getBoundingClientRect()
+      const nextTop =
+        container.scrollTop +
+        segmentRect.top -
+        containerRect.top -
+        container.clientHeight / 2 +
+        segment.clientHeight / 2
+
+      container.scrollTo({
+        top: Math.max(0, nextTop),
+        behavior: 'smooth',
+      })
+    })
 
     if (outputName) {
       void inspectTensor(outputName)
@@ -1673,14 +1998,18 @@ function App() {
   async function executeModel() {
     if (!graph || !modelBytes) return
 
-    setRunState('detecting')
-    setDeviceMessage('Searching NVIDIA (CUDA), AMD, Intel CPU, and Apple M resources...')
+    setRunState(runtimeDevices.length ? 'running' : 'detecting')
+    if (!runtimeDevices.length) {
+      setDeviceMessage('Detecting NVIDIA, AMD, Intel CPU, and Apple M resources...')
+    }
     setActiveGroup('')
     setDeviceRuns([])
     setRankedTimes([])
 
     try {
-      const devices = await detectRuntimeDevices()
+      const devices = runtimeDevices.length
+        ? runtimeDevices
+        : await refreshRuntimeDevices()
       if (!devices.length) {
         throw new Error(
           'No supported runtime found: NVIDIA (CUDA), AMD, Intel CPU, or Apple M.',
@@ -1708,7 +2037,7 @@ function App() {
                   result.sampleCount,
                 )
               : []
-          const actualRows = foldRuntimeResidualIntoPreprocess(
+          const actualRows = appendRuntimeResidualRow(
             profiledRows,
             device.id,
             result.totalMs,
@@ -1718,6 +2047,7 @@ function App() {
             device,
             totalMs: roundMs(result.totalMs),
             totalStdMs: result.totalStdMs,
+            profileEvents: result.profileEvents,
             note: actualRows.length
               ? undefined
               : 'Per-group profiler unavailable in this browser backend.',
@@ -1839,15 +2169,67 @@ function App() {
       ? buildAnalysisRows(graph, rankedTimes, analysisDeviceRun)
       : []
   const analysisTotalMs = analysisDeviceRun?.totalMs ?? 0
-  const hotspotRows = [...analysisRows]
+  const operatorAnalysisRows = analysisRows.filter((row) => row.group)
+  const hotspotRows = [...operatorAnalysisRows]
     .sort((first, second) => second.timeMs - first.timeMs)
     .slice(0, 3)
+  const primaryFinding = hotspotRows[0]
+  const primaryFindingShare =
+    primaryFinding && analysisTotalMs
+      ? (primaryFinding.timeMs / analysisTotalMs) * 100
+      : 0
+  const primaryFindingTwentyPercentSaveMs = primaryFinding
+    ? primaryFinding.timeMs * 0.2
+    : 0
+  const primaryFindingTwentyPercentSaveShare = primaryFindingShare * 0.2
+  const primaryFindingRoiRows = primaryFinding
+    ? [10, 25, 50].map((improvement) => ({
+        improvement,
+        saveMs: primaryFinding.timeMs * (improvement / 100),
+        saveShare: primaryFindingShare * (improvement / 100),
+      }))
+    : []
+  const lowValueTarget = [...operatorAnalysisRows]
+    .filter((row) => row.timeMs > 0 && analysisTotalMs)
+    .map((row) => ({
+      ...row,
+      share: (row.timeMs / analysisTotalMs) * 100,
+    }))
+    .filter((row) => row.share <= 3)
+    .sort((first, second) => second.timeMs - first.timeMs)[0]
+  const rowsByFamily = operatorAnalysisRows.reduce((families, row) => {
+    if (!row.stats.flops || !row.timeMs) return families
+
+    const existing = families.get(row.family) ?? []
+    existing.push({
+      ...row,
+      throughput: row.stats.flops / (row.timeMs / 1000),
+    })
+    families.set(row.family, existing)
+
+    return families
+  }, new Map<string, Array<(typeof operatorAnalysisRows)[number] & { throughput: number }>>())
+  const suspiciousOperator = Array.from(rowsByFamily.values())
+    .filter((rows) => rows.length >= 3)
+    .flatMap((rows) => {
+      const familyMedianThroughput = median(rows.map((row) => row.throughput))
+
+      return rows.map((row) => ({
+        ...row,
+        medianThroughput: familyMedianThroughput,
+        throughputRatio: familyMedianThroughput
+          ? row.throughput / familyMedianThroughput
+          : 1,
+      }))
+    })
+    .filter((row) => row.throughputRatio < 0.6)
+    .sort((first, second) => first.throughputRatio - second.throughputRatio)[0]
   const hotspotShare = hotspotRows.reduce(
     (total, row) => total + (analysisTotalMs ? row.timeMs / analysisTotalMs : 0),
     0,
   )
   const familyRows = Array.from(
-    analysisRows
+    operatorAnalysisRows
       .reduce((families, row) => {
         const existing = families.get(row.family) ?? {
           count: 0,
@@ -1863,7 +2245,12 @@ function App() {
       }, new Map<string, { count: number; family: string; timeMs: number }>())
       .values(),
   ).sort((first, second) => second.timeMs - first.timeMs)
-  const costRuntimeRows = [...analysisRows]
+  const dominantFamily = familyRows[0]
+  const dominantFamilyShare =
+    dominantFamily && analysisTotalMs
+      ? (dominantFamily.timeMs / analysisTotalMs) * 100
+      : 0
+  const costRuntimeRows = [...operatorAnalysisRows]
     .filter((row) => row.stats.flops > 0 && row.timeMs > 0)
     .map((row) => ({
       ...row,
@@ -1884,6 +2271,29 @@ function App() {
   ).sort((first, second) => second[1] - first[1])
   const smallOpRows = analysisRows.filter((row) => smallOpFamily(row.family))
   const smallOpTimeMs = smallOpRows.reduce((total, row) => total + row.timeMs, 0)
+  const dataMovementRows = analysisRows.filter((row) =>
+    row.group?.nodes.some(isDataMovementNode),
+  )
+  const dataMovementTimeMs = dataMovementRows.reduce(
+    (total, row) => total + row.timeMs,
+    0,
+  )
+  const dataMovementBytes = dataMovementRows.reduce(
+    (total, row) => total + row.stats.inputBytes + row.stats.outputBytes,
+    0,
+  )
+  const preprocessRow = analysisRows.find((row) => row.label === 'Preprocess')
+  const preprocessShare =
+    preprocessRow && analysisTotalMs
+      ? (preprocessRow.timeMs / analysisTotalMs) * 100
+      : 0
+  const runtimeOverheadRow = analysisRows.find(
+    (row) => row.label === 'Runtime overhead',
+  )
+  const instabilityPercent =
+    analysisDeviceRun?.totalMs && analysisDeviceRun.totalStdMs
+      ? (analysisDeviceRun.totalStdMs / analysisDeviceRun.totalMs) * 100
+      : 0
   const selectedTimes = selectedGroupLabel
     ? rankedTimes.find((row) => row.label === selectedGroupLabel)?.times
     : undefined
@@ -1895,6 +2305,23 @@ function App() {
         ([deviceId]) => selectedTimeRow?.reported?.[deviceId] !== false,
       )
     : []
+  const fusionDeviceRun = deviceRuns.find((run) => !run.error)
+  const fusionExecutionItems = selectedGroup
+    ? buildFusionExecutionItems(
+        selectedGroup.nodes,
+        fusionDeviceRun?.profileEvents ?? [],
+      )
+    : []
+  const fusionRuntimeKernelCount = fusionExecutionItems.reduce(
+    (total, item) => total + (item.status === 'fused' ? 1 : item.paths.length),
+    0,
+  )
+  const fusionFusedOpsCount = selectedGroup
+    ? Math.max(0, selectedGroup.nodes.length - fusionRuntimeKernelCount)
+    : 0
+  const fusionOpportunityCount = fusionExecutionItems.filter(
+    (item) => item.status === 'opportunity',
+  ).length
   const detailTitle =
     selectedNode && selectedGroupLabel === null
       ? nodeMainLayerName(selectedNode)
@@ -1902,6 +2329,7 @@ function App() {
   const detailLayerName = selectedGroup
     ? selectedGroupLabel ?? nodeMainLayerName(selectedGroup.nodes[0])
     : graph?.inputs[0] ?? 'sample.jpeg'
+  const hasExecutionResults = deviceRuns.length > 0
 
   return (
     <main className="app-shell">
@@ -1910,8 +2338,8 @@ function App() {
           <p className="eyebrow">AI AUTOPSY</p>
         </header>
 
-        <label className="drop-zone">
-          <span>Drop an ONNX model</span>
+        <label className={`drop-zone ${graph ? 'drop-zone-loaded' : ''}`}>
+          <span>{graph ? 'Model loaded' : 'Drop an ONNX model'}</span>
           <strong>{graph?.modelName || '.onnx'}</strong>
           <input
             type="file"
@@ -1923,18 +2351,13 @@ function App() {
           />
         </label>
 
+        {graph ? (
+        <div className="workbench">
+          <aside className="graph-panel" aria-label="Model graph">
         <div className="graph-toolbar">
           <h2 className="graph-title">Model Graph</h2>
           {graph ? (
             <div className="graph-actions">
-              <button
-                className="export-button"
-                type="button"
-                onClick={executeModel}
-                disabled={runState === 'detecting' || runState === 'running'}
-              >
-                Execute
-              </button>
               <button
                 className="export-button"
                 type="button"
@@ -1946,7 +2369,10 @@ function App() {
           ) : null}
         </div>
 
-        <div className={`graph-stage graph-stage-${status}`}>
+        <div
+          className={`graph-stage graph-stage-${status}`}
+          ref={graphStageRef}
+        >
           {graph ? (
             <div className="graph" aria-label={`${graph.modelName} graph`}>
               <div className="graph-column">
@@ -1977,6 +2403,13 @@ function App() {
                         isSelected ? 'graph-segment-selected' : ''
                       }`}
                       key={`${group.kind}-${index}`}
+                      ref={(element) => {
+                        if (element) {
+                          graphSegmentRefs.current.set(label, element)
+                        } else {
+                          graphSegmentRefs.current.delete(label)
+                        }
+                      }}
                     >
                     {group.kind === 'layers' ? (
                       <div className={`layer-stack ${isSelected ? 'is-selected' : ''}`}>
@@ -2078,24 +2511,42 @@ function App() {
           )}
         </div>
 
-        {graph ? (
-          <div className="analysis-grid">
+          </aside>
+
+          <div className="content-panel">
+          <div
+            className={`analysis-grid ${
+              hasExecutionResults ? '' : 'analysis-grid-runtime-only'
+            }`}
+          >
             <section className="execution-panel" aria-label="Execution timings">
             <div className="execution-status">
               <strong>
-                {runState === 'idle'
-                  ? 'Ready'
-                  : runState === 'complete'
-                    ? 'Complete'
-                    : runState === 'error'
-                      ? 'Error'
-                      : 'Running'}
+                {runState === 'complete'
+                  ? 'Complete'
+                  : runState === 'error'
+                    ? 'Error'
+                    : hardwareState === 'detecting'
+                      ? 'Detecting'
+                      : 'Runtime'}
               </strong>
-              <span>{deviceMessage || 'Execute with sample.jpeg.'}</span>
+              <span>{deviceMessage || 'Hardware detection pending.'}</span>
+              <button
+                className="execute-button"
+                type="button"
+                onClick={executeModel}
+                disabled={
+                  runState === 'detecting' ||
+                  runState === 'running' ||
+                  hardwareState === 'detecting'
+                }
+              >
+                {runState === 'running' ? 'Running' : 'Execute'}
+              </button>
               {activeGroup ? <em>{activeGroup}</em> : null}
             </div>
 
-            {deviceRuns.length ? (
+            {hasExecutionResults ? (
               <div className="device-grid">
                 {deviceRuns.map((run) => (
                   <div className="device-card" key={run.device.id}>
@@ -2256,6 +2707,143 @@ function App() {
                   </em>
                 </div>
 
+                {primaryFinding ? (
+                  <article className="autopsy-finding">
+                    <div className="finding-topline">
+                      <span>FINDING #01</span>
+                      <strong>{impactLabel(primaryFindingShare)}</strong>
+                    </div>
+                    <h3>
+                      {primaryFinding.label} is your primary optimization target.
+                    </h3>
+
+                    <div className="finding-body">
+                      <section>
+                        <h4>Evidence</h4>
+                        <dl>
+                          <div>
+                            <dt>Runtime</dt>
+                            <dd>{primaryFinding.timeMs.toFixed(2)} ms</dd>
+                          </div>
+                          <div>
+                            <dt>Share</dt>
+                            <dd>{formatPercent(primaryFindingShare)}</dd>
+                          </div>
+                          <div>
+                            <dt>Compute</dt>
+                            <dd>{formatFlops(primaryFinding.stats.flops)}</dd>
+                          </div>
+                          <div>
+                            <dt>Tensor output</dt>
+                            <dd>{formatBytes(primaryFinding.stats.outputBytes)}</dd>
+                          </div>
+                        </dl>
+                      </section>
+
+                      <section>
+                        <h4>Why It Matters</h4>
+                        <p>
+                          {formatPercent(primaryFindingShare)} of measured
+                          inference time is concentrated in this stage.
+                        </p>
+                      </section>
+
+                      <section>
+                        <h4>Hypothesis</h4>
+                        <p>
+                          Making this stage infinitely fast can save at most{' '}
+                          {formatPercent(primaryFindingShare)}. A 20%
+                          improvement saves about{' '}
+                          {primaryFindingTwentyPercentSaveMs.toFixed(2)} ms (
+                          {formatPercent(primaryFindingTwentyPercentSaveShare)}
+                          overall).
+                        </p>
+                      </section>
+
+                      <section>
+                        <h4>Optimization ROI</h4>
+                        <dl>
+                          {primaryFindingRoiRows.map((row) => (
+                            <div key={row.improvement}>
+                              <dt>If {row.improvement}% faster</dt>
+                              <dd>
+                                ~{formatPercent(row.saveShare)}
+                              </dd>
+                            </div>
+                          ))}
+                          <div>
+                            <dt>Theoretical max</dt>
+                            <dd>~{formatPercent(primaryFindingShare)}</dd>
+                          </div>
+                        </dl>
+                      </section>
+                    </div>
+
+                    <div className="finding-actions">
+                      <button
+                        type="button"
+                        onClick={() => selectGroup(primaryFinding.label)}
+                      >
+                        Inspect
+                      </button>
+                      <button type="button" disabled>
+                        Test Hypothesis
+                      </button>
+                    </div>
+                  </article>
+                ) : null}
+
+                {(lowValueTarget || suspiciousOperator) ? (
+                  <div className="finding-strip">
+                    {lowValueTarget ? (
+                      <article className="mini-finding">
+                        <div className="finding-topline">
+                          <span>FINDING #02</span>
+                          <strong>LOW-VALUE TARGET</strong>
+                        </div>
+                        <h3>
+                          {lowValueTarget.label} is probably not worth chasing.
+                        </h3>
+                        <p>
+                          It consumes {formatPercent(lowValueTarget.share)} of
+                          inference. Even eliminating it entirely can save at
+                          most ~{formatPercent(lowValueTarget.share)}.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => selectGroup(lowValueTarget.label)}
+                        >
+                          Inspect
+                        </button>
+                      </article>
+                    ) : null}
+
+                    {suspiciousOperator ? (
+                      <article className="mini-finding">
+                        <div className="finding-topline">
+                          <span>FINDING #03</span>
+                          <strong>OUTLIER</strong>
+                        </div>
+                        <h3>
+                          {suspiciousOperator.label} is slow for its family.
+                        </h3>
+                        <p>
+                          Its estimated work rate is{' '}
+                          {formatPercent(suspiciousOperator.throughputRatio * 100)}
+                          of the {familyDisplayName(suspiciousOperator.family)}
+                          median. Investigate dispatch, memory, or layout.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => selectGroup(suspiciousOperator.label)}
+                        >
+                          Inspect
+                        </button>
+                      </article>
+                    ) : null}
+                  </div>
+                ) : null}
+
                 <div className="diagnosis-grid">
                   <article className="diagnosis-card diagnosis-card-hotspots">
                     <h4>Hotspots</h4>
@@ -2304,17 +2892,29 @@ function App() {
                           className={diagnosisSignalClass(share, 40, 20)}
                           key={row.family}
                         >
-                          <span>{row.family}</span>
+                          <span>
+                            {familyDisplayName(row.family)}
+                            {familyContext(row.family) ? (
+                              <small>{familyContext(row.family)}</small>
+                            ) : null}
+                          </span>
                           <strong>{row.timeMs.toFixed(1)} ms</strong>
                           <em>{formatPercent(share)}</em>
                         </li>
                         )
                       })}
                     </ol>
+                    {dominantFamily ? (
+                      <p>
+                        Focus optimization effort on{' '}
+                        {familyDisplayName(dominantFamily.family)} (
+                        {formatPercent(dominantFamilyShare)}).
+                      </p>
+                    ) : null}
                   </article>
 
                   <article className="diagnosis-card diagnosis-card-cost">
-                    <h4>Cost vs Runtime</h4>
+                    <h4>Disproportionate Time</h4>
                     <ol>
                       {costRuntimeRows.length ? (
                         costRuntimeRows.map((row, index) => (
@@ -2340,13 +2940,13 @@ function App() {
                       )}
                     </ol>
                     <p>
-                      Estimated FLOPs divided by measured time. Lower throughput
-                      means the stage took longer than its math alone suggests.
+                      Work rate = estimated FLOPs ÷ measured time. Low rate:
+                      investigate dispatch, memory, or layout.
                     </p>
                   </article>
 
                   <article className="diagnosis-card diagnosis-card-fragmentation">
-                    <h4>Fragmentation</h4>
+                    <h4>Tiny-op Swarm</h4>
                     <ol>
                       {smallOpCounts.slice(0, 4).map(([opType, count]) => (
                         <li key={opType}>
@@ -2368,11 +2968,104 @@ function App() {
                     </p>
                     <p>Potential investigation: operator/kernel fusion.</p>
                   </article>
+
+                  <article className="diagnosis-card diagnosis-card-tax">
+                    <h4>Data / Preprocess Tax</h4>
+                    <ol>
+                      <li
+                        className={diagnosisSignalClass(
+                          analysisTotalMs
+                            ? (dataMovementTimeMs / analysisTotalMs) * 100
+                            : 0,
+                          10,
+                          5,
+                        )}
+                      >
+                        <span>
+                          Data movement
+                          <small>Transpose / Reshape / Concat</small>
+                        </span>
+                        <strong>{dataMovementTimeMs.toFixed(1)} ms</strong>
+                        <em>
+                          {formatPercent(
+                            analysisTotalMs
+                              ? (dataMovementTimeMs / analysisTotalMs) * 100
+                              : 0,
+                          )}
+                        </em>
+                      </li>
+                      <li
+                        className={diagnosisSignalClass(preprocessShare, 10, 5)}
+                      >
+                        <span>
+                          Preprocessing
+                          <small>Sub / Div normalization</small>
+                        </span>
+                        <strong>
+                          {preprocessRow
+                            ? `${preprocessRow.timeMs.toFixed(1)} ms`
+                            : 'not reported'}
+                        </strong>
+                        <em>{formatPercent(preprocessShare)}</em>
+                      </li>
+                    </ol>
+                    <p>
+                      Data tensors touched: {formatBytes(dataMovementBytes)}.
+                      Action: remove layout conversions or fuse preprocessing.
+                    </p>
+                  </article>
+
+                  <article className="diagnosis-card diagnosis-card-stability">
+                    <h4>Stability / Coverage</h4>
+                    <ol>
+                      <li
+                        className={diagnosisSignalClass(
+                          instabilityPercent,
+                          8,
+                          3,
+                        )}
+                      >
+                        <span>
+                          Execution instability
+                          <small>{MEASURED_RUNS} measured runs</small>
+                        </span>
+                        <strong>
+                          ±{' '}
+                          {analysisDeviceRun.totalStdMs?.toFixed(2) ?? '0.00'} ms
+                        </strong>
+                        <em>{formatPercent(instabilityPercent)}</em>
+                      </li>
+                      <li>
+                        <span>
+                          Runtime overhead
+                          <small>Unmapped profiler time</small>
+                        </span>
+                        <strong>
+                          {runtimeOverheadRow
+                            ? `${runtimeOverheadRow.timeMs.toFixed(1)} ms`
+                            : '0.0 ms'}
+                        </strong>
+                        <em>
+                          {formatPercent(
+                            runtimeOverheadRow && analysisTotalMs
+                              ? (runtimeOverheadRow.timeMs / analysisTotalMs) *
+                                  100
+                              : 0,
+                          )}
+                        </em>
+                      </li>
+                    </ol>
+                    <p>
+                      Scaling and CPU/GPU comparison need separate benchmark
+                      runs.
+                    </p>
+                  </article>
                 </div>
               </section>
             ) : null}
             </section>
 
+            {hasExecutionResults ? (
             <aside
               className={`layer-detail ${selectedGroup ? 'is-selected' : ''}`}
               aria-label="Layer detail"
@@ -2527,7 +3220,62 @@ function App() {
                 </ul>
               </div>
             </aside>
+            ) : null}
           </div>
+
+          {hasExecutionResults && selectedGroup ? (
+            <section className="fusion-report" aria-label="Execution and fusion">
+              <div className="fusion-report-header">
+                <span>Execution & Fusion</span>
+                <strong>{detailTitle}</strong>
+              </div>
+
+              <div className="fusion-summary">
+                <div>
+                  <strong>{selectedGroup.nodes.length}</strong>
+                  <span>graph ops</span>
+                </div>
+                <div>
+                  <strong>{fusionRuntimeKernelCount}</strong>
+                  <span>runtime kernels</span>
+                </div>
+                <div>
+                  <strong>{fusionFusedOpsCount}</strong>
+                  <span>fused ops</span>
+                </div>
+                <div>
+                  <strong>{fusionOpportunityCount}</strong>
+                  <span>opportunities</span>
+                </div>
+              </div>
+
+              <div className="fusion-list">
+                {fusionExecutionItems.map((item) => (
+                  <article
+                    className={`fusion-item fusion-item-${item.status}`}
+                    key={item.id}
+                  >
+                    <div className="fusion-item-topline">
+                      <strong>{item.label}</strong>
+                      <span>
+                        {item.status === 'fused'
+                          ? 'FUSED'
+                          : item.status === 'opportunity'
+                            ? 'OPPORTUNITY'
+                            : 'SEPARATE'}
+                      </span>
+                    </div>
+                    <p>{item.paths.join(' + ')}</p>
+                    {item.status === 'opportunity' && item.debugTimes ? (
+                      <code>{item.debugTimes}</code>
+                    ) : null}
+                  </article>
+                ))}
+              </div>
+            </section>
+          ) : null}
+          </div>
+        </div>
         ) : null}
       </section>
     </main>
