@@ -1567,6 +1567,351 @@
   font-family: var(--mono);
 }
 
+.benchmark-progress {
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--border-strong));
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--panel) 82%, var(--bg));
+  font-family: var(--mono);
+}
+
+.benchmark-progress div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.benchmark-progress span {
+  color: var(--text);
+  font-size: 10px;
+  font-weight: 850;
+  text-transform: uppercase;
+}
+
+.benchmark-progress strong {
+  color: var(--text-h);
+  font-size: 10px;
+}
+
+.progress-track {
+  position: relative;
+  height: 9px;
+  overflow: hidden;
+  border: 1px solid var(--text-h);
+  border-radius: 999px;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0,
+      transparent 18px,
+      color-mix(in srgb, var(--text-h) 16%, transparent) 18px,
+      color-mix(in srgb, var(--text-h) 16%, transparent) 19px
+    ),
+    var(--bg);
+}
+
+.progress-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--accent) 72%, var(--text-h)),
+    var(--accent)
+  );
+  transition: width 120ms linear;
+}
+
+.optimizer-lab {
+  --lab-accent: #00a99d;
+  --lab-soft: color-mix(in srgb, var(--lab-accent) 16%, var(--panel));
+
+  display: grid;
+  gap: 10px;
+  padding: 13px;
+  border: 2px solid color-mix(in srgb, var(--lab-accent) 70%, var(--text-h));
+  border-top-width: 6px;
+  border-radius: 4px;
+  background:
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--lab-accent) 13%, var(--panel)),
+      color-mix(in srgb, var(--panel) 90%, var(--bg)) 170px
+    );
+  box-shadow:
+    6px 6px 0 color-mix(in srgb, var(--lab-accent) 16%, var(--shadow-block)),
+    0 0 0 3px color-mix(in srgb, var(--lab-accent) 16%, transparent);
+  font-family: var(--mono);
+}
+
+.optimizer-lab-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+}
+
+.optimizer-lab-header div {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.optimizer-lab-header span {
+  color: var(--lab-accent);
+  font-size: 11px;
+  font-weight: 950;
+  text-transform: uppercase;
+}
+
+.optimizer-lab-header strong {
+  overflow: hidden;
+  color: var(--text-h);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.optimizer-lab-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.optimizer-lab button {
+  min-height: 27px;
+  padding: 5px 9px;
+  border: 1px solid color-mix(in srgb, var(--lab-accent) 64%, var(--text-h));
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--lab-accent) 13%, var(--panel));
+  color: var(--text-h);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 950;
+  cursor: pointer;
+}
+
+.optimizer-lab button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.optimizer-lab-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.optimizer-lab-summary div {
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+  padding: 7px;
+  border: 1px solid color-mix(in srgb, var(--lab-accent) 30%, var(--border-strong));
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--panel) 80%, var(--bg));
+}
+
+.optimizer-lab-summary strong {
+  color: var(--text-h);
+  font-size: 16px;
+  line-height: 1;
+}
+
+.optimizer-lab-summary span {
+  overflow: hidden;
+  color: var(--text);
+  font-size: 9px;
+  font-weight: 900;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.optimizer-progress {
+  border-color: color-mix(in srgb, var(--lab-accent) 44%, var(--border-strong));
+}
+
+.optimizer-progress .progress-fill {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--lab-accent) 58%, var(--text-h)),
+    var(--lab-accent)
+  );
+}
+
+.optimizer-result {
+  display: grid;
+  gap: 3px;
+  padding: 9px;
+  border: 1px solid color-mix(in srgb, var(--lab-accent) 46%, var(--text-h));
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--lab-accent) 18%, var(--panel));
+}
+
+.optimizer-result span,
+.optimizer-result em {
+  color: var(--text);
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 850;
+  text-transform: uppercase;
+}
+
+.optimizer-result strong {
+  color: var(--text-h);
+  font-size: 16px;
+  line-height: 1.1;
+}
+
+.optimizer-opportunity-list {
+  display: grid;
+  gap: 6px;
+}
+
+.optimizer-opportunity-list article {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 8px;
+  border: 1px solid color-mix(in srgb, var(--lab-accent) 38%, var(--text-h));
+  border-left: 4px solid var(--lab-accent);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--lab-soft) 76%, var(--panel));
+}
+
+.optimizer-opportunity-list article.is-staged {
+  background: color-mix(in srgb, var(--lab-accent) 24%, var(--panel));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lab-accent) 42%, transparent);
+}
+
+.optimizer-opportunity-list div {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.optimizer-opportunity-list span {
+  color: var(--lab-accent);
+  font-size: 9px;
+  font-weight: 950;
+  text-transform: uppercase;
+}
+
+.optimizer-opportunity-list strong {
+  overflow: hidden;
+  color: var(--text-h);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.optimizer-opportunity-list p,
+.optimizer-opportunity-list code {
+  margin: 0;
+  color: var(--text);
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+.optimizer-opportunity-list p {
+  overflow-wrap: anywhere;
+}
+
+.optimizer-opportunity-list code {
+  padding: 3px 5px;
+  border: 1px solid color-mix(in srgb, var(--lab-accent) 28%, var(--border-strong));
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--panel) 74%, var(--bg));
+  color: var(--text-h);
+}
+
+.optimizer-lab-empty {
+  opacity: 0.82;
+}
+
+.optimizer-run-log {
+  display: grid;
+  gap: 7px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--lab-accent) 38%, var(--border-strong));
+}
+
+.optimizer-run-log-header,
+.optimizer-run-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+}
+
+.optimizer-run-log-header span {
+  color: var(--lab-accent);
+  font-size: 10px;
+  font-weight: 950;
+  text-transform: uppercase;
+}
+
+.optimizer-run-log-header strong {
+  color: var(--text-h);
+  font-size: 10px;
+  text-transform: uppercase;
+}
+
+.optimizer-run-rows {
+  display: grid;
+  gap: 4px;
+}
+
+.optimizer-run-row {
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  padding: 6px 7px;
+  border: 1px solid color-mix(in srgb, var(--lab-accent) 24%, var(--border-strong));
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--panel) 84%, var(--bg));
+}
+
+.optimizer-run-row span,
+.optimizer-run-row em {
+  color: var(--text);
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+.optimizer-run-row strong {
+  color: var(--text-h);
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+
+.optimizer-run-row-editing,
+.optimizer-run-row-running {
+  border-color: color-mix(in srgb, var(--lab-accent) 58%, var(--text-h));
+  background: color-mix(in srgb, var(--lab-accent) 16%, var(--panel));
+}
+
+.optimizer-run-row-applied,
+.optimizer-run-row-complete {
+  border-left: 4px solid var(--lab-accent);
+}
+
+.optimizer-run-row-skipped {
+  border-color: color-mix(in srgb, var(--text) 44%, var(--border-strong));
+  opacity: 0.78;
+}
+
+.optimizer-run-row-error {
+  border-color: #b84a4a;
+  background: color-mix(in srgb, #b84a4a 16%, var(--panel));
+}
+
 .detail-section {
   display: grid;
   gap: 6px;

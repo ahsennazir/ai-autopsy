@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import * as ort from 'onnxruntime-web'
 import { Reader } from 'protobufjs/minimal'
 import './App.css'
@@ -64,11 +64,40 @@ type DeviceRun = {
 
 type FusionExecutionItem = {
   debugTimes?: string
+  groupLabel?: string
   id: string
   label: string
+  nodeIds: string[]
   paths: string[]
   reason: string
   status: 'fused' | 'opportunity' | 'separate'
+}
+
+type OptimizerComparison = {
+  baselineTotalMs: number
+  deviceLabel: string
+  error?: string
+  stagedCount: number
+  variantTotalMs?: number
+}
+
+type BenchmarkProgress = {
+  current: number
+  label: string
+  total: number
+}
+
+type OptimizerStep = {
+  id: string
+  label: string
+  status:
+    | 'queued'
+    | 'editing'
+    | 'applied'
+    | 'skipped'
+    | 'running'
+    | 'complete'
+    | 'error'
 }
 
 type WebGpuProfileEvent = {
@@ -80,7 +109,7 @@ type WebGpuProfileEvent = {
   sampleIndex: number
 }
 
-const MEASURED_RUNS = 30
+const MEASURED_RUNS = 500
 const GLOBAL_OPS = {
   activations: ['relu', 'leakyrelu', 'gelu', 'sigmoid', 'tanh', 'silu'],
   compute: ['conv', 'gemm', 'matmul'],
@@ -927,6 +956,7 @@ function nodeHasRuntimeKernel(
 function buildFusionExecutionItems(
   nodes: GraphNode[],
   profileEvents: WebGpuProfileEvent[],
+  groupLabel?: string,
 ) {
   const items: FusionExecutionItem[] = []
   let index = 0
@@ -953,7 +983,9 @@ function buildFusionExecutionItems(
               ].join(' / ')
             : undefined,
         id: `${node.id}-${next.id}-${third.id}`,
+        groupLabel,
         label: `${node.opType} → ${next.opType} → ${third.opType}`,
+        nodeIds: [node.id, next.id, third.id],
         paths: [graphNodePath(node), graphNodePath(next), graphNodePath(third)],
         reason:
           status === 'opportunity'
@@ -975,7 +1007,9 @@ function buildFusionExecutionItems(
             ? `${formatDebugTime(node, profileEvents, nodes)} / ${formatDebugTime(next, profileEvents, nodes)}`
             : undefined,
         id: `${node.id}-${next.id}`,
+        groupLabel,
         label: `${node.opType} → ${next.opType}`,
+        nodeIds: [node.id, next.id],
         paths: [graphNodePath(node), graphNodePath(next)],
         reason:
           status === 'opportunity'
@@ -989,7 +1023,9 @@ function buildFusionExecutionItems(
 
     items.push({
       id: node.id,
+      groupLabel,
       label: node.opType,
+      nodeIds: [node.id],
       paths: [graphNodePath(node)],
       reason: isGlobalOp(node.opType, 'pooling')
         ? 'Pooling generally needs a separate kernel.'
@@ -1002,6 +1038,130 @@ function buildFusionExecutionItems(
   }
 
   return items
+}
+
+function buildGraphFusionExecutionItems(
+  graph: ModelGraph,
+  profileEvents: WebGpuProfileEvent[],
+) {
+  const groups = groupGraphNodes(graph.nodes)
+  const labels = rankedGroupLabels(groups)
+
+  return groups.flatMap((group, index) =>
+    buildFusionExecutionItems(group.nodes, profileEvents, labels[index]),
+  )
+}
+
+function patchGraphForFusedConvRelu(graphBytes: Uint8Array, item: FusionExecutionItem) {
+  const convIndex = parseNodeIndex(item.nodeIds[0] ?? '')
+  const reluIndex = parseNodeIndex(item.nodeIds[1] ?? '')
+  const graphFields = readRawProtoFields(graphBytes)
+  const nodeBytes = graphFields
+    .filter((field) => field.field === 1 && field.wireType === 2 && field.data)
+    .map((field) => field.data!)
+  const convNode = nodeBytes[convIndex]
+  const reluNode = nodeBytes[reluIndex]
+
+  if (!convNode || !reluNode) {
+    return { applied: false, bytes: graphBytes, message: 'Target nodes missing.' }
+  }
+
+  const conv = parseNodeBytes(convNode)
+  const relu = parseNodeBytes(reluNode)
+
+  if (conv.opType !== 'Conv' || relu.opType !== 'Relu') {
+    return { applied: false, bytes: graphBytes, message: 'Pattern is not Conv → Relu.' }
+  }
+
+  if (relu.inputs[0] !== conv.outputs[0]) {
+    return { applied: false, bytes: graphBytes, message: 'Relu does not consume Conv output.' }
+  }
+
+  const convOutputConsumers = nodeBytes
+    .map(parseNodeBytes)
+    .filter((node, index) => index !== reluIndex && node.inputs.includes(conv.outputs[0]))
+
+  if (convOutputConsumers.length) {
+    return {
+      applied: false,
+      bytes: graphBytes,
+      message: 'Conv output has additional consumers.',
+    }
+  }
+
+  let nodeIndex = 0
+  const parts: Uint8Array[] = []
+
+  for (const field of graphFields) {
+    if (field.field !== 1 || field.wireType !== 2 || !field.data) {
+      parts.push(field.raw)
+      continue
+    }
+
+    if (nodeIndex === convIndex) {
+      parts.push(
+        encodeMessageField(
+          1,
+          rewriteConvNodeAsFusedConv(convNode, relu.outputs, 'Relu'),
+        ),
+      )
+    } else if (nodeIndex !== reluIndex) {
+      parts.push(field.raw)
+    }
+
+    nodeIndex += 1
+  }
+
+  return {
+    applied: true,
+    bytes: concatBytes(parts),
+    message: 'Conv and Relu replaced with com.microsoft.FusedConv.',
+  }
+}
+
+function patchModelGraph(bytes: Uint8Array, item: FusionExecutionItem) {
+  const modelFields = readRawProtoFields(bytes)
+  const parts: Uint8Array[] = []
+  let applied = false
+  let message = 'No supported graph rewrite for this pattern.'
+  let hasMicrosoftOpset = false
+
+  for (const field of modelFields) {
+    if (field.field === 8 && field.wireType === 2 && field.data) {
+      const opsetFields = readRawProtoFields(field.data)
+      hasMicrosoftOpset ||= opsetFields.some(
+        (opsetField) =>
+          opsetField.field === 1 &&
+          opsetField.data &&
+          readStringFromBytes(opsetField.data) === 'com.microsoft',
+      )
+    }
+  }
+
+  for (const field of modelFields) {
+    if (field.field === 7 && field.wireType === 2 && field.data) {
+      const edit = patchGraphForFusedConvRelu(field.data, item)
+      applied = edit.applied
+      message = edit.message
+      parts.push(encodeMessageField(7, edit.bytes))
+    } else {
+      parts.push(field.raw)
+    }
+  }
+
+  if (applied && !hasMicrosoftOpset) {
+    parts.push(encodeMicrosoftOpsetImport())
+  }
+
+  return { applied, bytes: concatBytes(parts), message }
+}
+
+function isGraphEditableFusionItem(item: FusionExecutionItem) {
+  return item.label === 'Conv → Relu' && item.nodeIds.length === 2
+}
+
+function applyQueuedGraphEdit(bytes: Uint8Array, item: FusionExecutionItem) {
+  return patchModelGraph(bytes, item)
 }
 
 function isDataMovementNode(node: GraphNode) {
@@ -1153,6 +1313,130 @@ function encodeStringField(field: number, value: string) {
     encodeVarint(encoded.length),
     encoded,
   ])
+}
+
+function encodeVarintField(field: number, value: number) {
+  return concatBytes([encodeVarint((field << 3) | 0), encodeVarint(value)])
+}
+
+function readStringFromBytes(bytes: Uint8Array) {
+  return new TextDecoder().decode(bytes)
+}
+
+type RawProtoField = {
+  data?: Uint8Array
+  field: number
+  raw: Uint8Array
+  wireType: number
+}
+
+function readRawProtoFields(bytes: Uint8Array) {
+  const reader = Reader.create(bytes)
+  const fields: RawProtoField[] = []
+
+  while (reader.pos < reader.len) {
+    const start = reader.pos
+    const tag = reader.uint32()
+    const field = tag >>> 3
+    const wireType = tag & 7
+    let data: Uint8Array | undefined
+
+    if (wireType === 2) {
+      const length = reader.uint32()
+      const dataStart = reader.pos
+      const dataEnd = dataStart + length
+      data = reader.buf.subarray(dataStart, dataEnd)
+      reader.pos = dataEnd
+    } else {
+      reader.skipType(wireType)
+    }
+
+    fields.push({
+      data,
+      field,
+      raw: reader.buf.subarray(start, reader.pos),
+      wireType,
+    })
+  }
+
+  return fields
+}
+
+function parseNodeIndex(id: string) {
+  const match = id.match(/-(\d+)$/)
+
+  return match ? Number(match[1]) : -1
+}
+
+function parseNodeBytes(bytes: Uint8Array) {
+  const fields = readRawProtoFields(bytes)
+  const inputs: string[] = []
+  const outputs: string[] = []
+  let name = ''
+  let opType = ''
+
+  for (const field of fields) {
+    if (field.wireType !== 2 || !field.data) continue
+    if (field.field === 1) inputs.push(readStringFromBytes(field.data))
+    else if (field.field === 2) outputs.push(readStringFromBytes(field.data))
+    else if (field.field === 3) name = readStringFromBytes(field.data)
+    else if (field.field === 4) opType = readStringFromBytes(field.data)
+  }
+
+  return { fields, inputs, name, opType, outputs }
+}
+
+function encodeActivationAttribute(activation: string) {
+  return encodeMessageField(
+    5,
+    concatBytes([
+      encodeStringField(1, 'activation'),
+      encodeStringField(4, activation),
+      encodeVarintField(20, 3),
+    ]),
+  )
+}
+
+function rewriteConvNodeAsFusedConv(
+  convBytes: Uint8Array,
+  outputs: string[],
+  activation: string,
+) {
+  const parsed = parseNodeBytes(convBytes)
+  const parts: Uint8Array[] = []
+  let wroteOpType = false
+  let wroteDomain = false
+
+  for (const field of parsed.fields) {
+    if (field.field === 2) continue
+
+    if (field.field === 4) {
+      parts.push(encodeStringField(4, 'FusedConv'))
+      wroteOpType = true
+    } else if (field.field === 7) {
+      parts.push(encodeStringField(7, 'com.microsoft'))
+      wroteDomain = true
+    } else {
+      parts.push(field.raw)
+    }
+  }
+
+  if (!wroteOpType) parts.push(encodeStringField(4, 'FusedConv'))
+  if (!wroteDomain) parts.push(encodeStringField(7, 'com.microsoft'))
+
+  for (const output of outputs) {
+    parts.push(encodeStringField(2, output))
+  }
+  parts.push(encodeActivationAttribute(activation))
+
+  return concatBytes(parts)
+}
+
+function encodeMicrosoftOpsetImport() {
+  return encodeMessageField(
+    8,
+    concatBytes([encodeStringField(1, 'com.microsoft'), encodeVarintField(2, 1)]),
+  )
 }
 
 function addOutputToOnnxModel(bytes: Uint8Array, tensorName: string) {
@@ -1719,6 +2003,8 @@ async function measureDeviceRun(
   modelBytes: Uint8Array,
   device: RuntimeDevice,
   image: HTMLImageElement,
+  sessionOptions: Partial<ort.InferenceSession.SessionOptions> = {},
+  onProgress?: (completed: number, total: number) => void,
 ) {
   const profileEvents: WebGpuProfileEvent[] = []
   let currentSampleIndex = -1
@@ -1749,6 +2035,7 @@ async function measureDeviceRun(
 
   try {
     session = await ort.InferenceSession.create(modelBytes, {
+      ...sessionOptions,
       executionProviders: [device.provider],
     })
     const inputMetadata = session.inputMetadata.find((input) => input.isTensor)
@@ -1769,6 +2056,7 @@ async function measureDeviceRun(
       const startedAt = performance.now()
       await session.run(feeds)
       samples.push(performance.now() - startedAt)
+      onProgress?.(index + 1, MEASURED_RUNS)
       await new Promise((resolve) => window.setTimeout(resolve, 0))
       currentSampleIndex = -1
     }
@@ -1830,6 +2118,16 @@ function App() {
     'Using sample.jpeg as the model input.',
   )
   const [featureMapUrl, setFeatureMapUrl] = useState<string | null>(null)
+  const [stagedFusionIds, setStagedFusionIds] = useState<string[]>([])
+  const [optimizerRunState, setOptimizerRunState] =
+    useState<'idle' | 'running' | 'complete' | 'error'>('idle')
+  const [optimizerComparison, setOptimizerComparison] =
+    useState<OptimizerComparison | null>(null)
+  const [benchmarkProgress, setBenchmarkProgress] =
+    useState<BenchmarkProgress | null>(null)
+  const [optimizerProgress, setOptimizerProgress] =
+    useState<BenchmarkProgress | null>(null)
+  const [optimizerSteps, setOptimizerSteps] = useState<OptimizerStep[]>([])
   const graphSegmentRefs = useRef(new Map<string, HTMLDivElement>())
   const graphStageRef = useRef<HTMLDivElement | null>(null)
 
@@ -1887,6 +2185,12 @@ function App() {
       setInspectionState('idle')
       setInspectionMessage('Using sample.jpeg as the model input.')
       setFeatureMapUrl(null)
+      setStagedFusionIds([])
+      setOptimizerRunState('idle')
+      setOptimizerComparison(null)
+      setBenchmarkProgress(null)
+      setOptimizerProgress(null)
+      setOptimizerSteps([])
     } catch (error) {
       setGraph(null)
       setModelBytes(null)
@@ -2005,6 +2309,12 @@ function App() {
     setActiveGroup('')
     setDeviceRuns([])
     setRankedTimes([])
+    setStagedFusionIds([])
+    setOptimizerRunState('idle')
+    setOptimizerComparison(null)
+    setBenchmarkProgress(null)
+    setOptimizerProgress(null)
+    setOptimizerSteps([])
 
     try {
       const devices = runtimeDevices.length
@@ -2027,7 +2337,23 @@ function App() {
       for (const device of devices) {
         try {
           setActiveGroup(`Running ${MEASURED_RUNS} passes on ${device.label}`)
-          const result = await measureDeviceRun(modelBytes, device, sampleImage)
+          setBenchmarkProgress({
+            current: 0,
+            label: `${device.label} benchmark`,
+            total: MEASURED_RUNS,
+          })
+          const result = await measureDeviceRun(
+            modelBytes,
+            device,
+            sampleImage,
+            {},
+            (current, total) =>
+              setBenchmarkProgress({
+                current,
+                label: `${device.label} benchmark`,
+                total,
+              }),
+          )
           const profiledRows =
             device.provider === 'webgpu'
               ? buildActualProfileRows(
@@ -2089,15 +2415,146 @@ function App() {
       }
 
       setActiveGroup('')
+      setBenchmarkProgress(null)
       setRunState(runs.some((run) => !run.error) ? 'complete' : 'error')
       if (!runs.some((run) => !run.error)) {
         setDeviceMessage('Execution failed on every detected runtime.')
       }
     } catch (error) {
+      setBenchmarkProgress(null)
       setRunState('error')
       setDeviceMessage(
         error instanceof Error ? error.message : 'Execution failed.',
       )
+    }
+  }
+
+  async function executeOptimizerExperiment() {
+    if (!modelBytes || !stagedFusionIds.length) return
+
+    const baselineRun = deviceRuns.find((run) => !run.error && run.totalMs)
+    const queuedItems = graphEditableOpportunityItems.filter((item) =>
+      stagedFusionIds.includes(item.id),
+    )
+
+    if (!baselineRun?.totalMs) {
+      setOptimizerRunState('error')
+      setOptimizerComparison({
+        baselineTotalMs: 0,
+        deviceLabel: 'unknown',
+        error: 'Run the baseline model first.',
+        stagedCount: stagedFusionIds.length,
+      })
+      return
+    }
+
+    setOptimizerRunState('running')
+    setOptimizerComparison(null)
+    setOptimizerProgress(null)
+    setOptimizerSteps(
+      queuedItems.map((item) => ({
+        id: item.id,
+        label: `${item.groupLabel ?? 'Graph'} · ${item.label}`,
+        status: 'queued',
+      })),
+    )
+
+    try {
+      let variantBytes: Uint8Array<ArrayBufferLike> = new Uint8Array(modelBytes)
+      let appliedEdits = 0
+
+      for (const item of queuedItems) {
+        setOptimizerSteps((steps) =>
+          steps.map((step) =>
+            step.id === item.id ? { ...step, status: 'editing' } : step,
+          ),
+        )
+        const edit = applyQueuedGraphEdit(variantBytes, item)
+        variantBytes = edit.bytes
+        if (edit.applied) appliedEdits += 1
+        setOptimizerSteps((steps) =>
+          steps.map((step) =>
+            step.id === item.id
+              ? {
+                  ...step,
+                  label: edit.applied ? step.label : `${step.label} · ${edit.message}`,
+                  status: edit.applied ? 'applied' : 'skipped',
+                }
+              : step,
+          ),
+        )
+        await new Promise((resolve) => window.setTimeout(resolve, 0))
+      }
+
+      if (!appliedEdits) {
+        throw new Error('No graph edits were applied.')
+      }
+
+      setOptimizerSteps((steps) => [
+        ...steps,
+        {
+          id: 'session',
+          label: 'Create session from edited ONNX graph',
+          status: 'running',
+        },
+      ])
+      const sampleImage = await loadSampleImage()
+      setOptimizerProgress({
+        current: 0,
+        label: `${baselineRun.device.label} optimized benchmark`,
+        total: MEASURED_RUNS,
+      })
+      const result = await measureDeviceRun(
+        variantBytes,
+        baselineRun.device,
+        sampleImage,
+        {},
+        (current, total) => {
+          setOptimizerProgress({
+            current,
+            label: `${baselineRun.device.label} optimized benchmark`,
+            total,
+          })
+          if (current === 1) {
+            setOptimizerSteps((steps) =>
+              steps.map((step) =>
+                step.id === 'session'
+                  ? { ...step, status: 'complete' }
+                  : step,
+              ),
+            )
+          }
+        },
+      )
+
+      setOptimizerComparison({
+        baselineTotalMs: baselineRun.totalMs,
+        deviceLabel: baselineRun.device.label,
+        stagedCount: stagedFusionIds.length,
+        variantTotalMs: roundMs(result.totalMs),
+      })
+      setOptimizerProgress(null)
+      setOptimizerSteps((steps) =>
+        steps.map((step) => ({ ...step, status: 'complete' })),
+      )
+      setOptimizerRunState('complete')
+    } catch (error) {
+      setOptimizerProgress(null)
+      setOptimizerSteps((steps) =>
+        steps.map((step) =>
+          step.status === 'running' || step.status === 'editing'
+            ? { ...step, status: 'error' }
+            : step,
+        ),
+      )
+      setOptimizerComparison({
+        baselineTotalMs: baselineRun.totalMs,
+        deviceLabel: baselineRun.device.label,
+        error:
+          error instanceof Error ? error.message : 'Optimizer experiment failed.',
+        stagedCount: stagedFusionIds.length,
+      })
+      setOptimizerRunState('error')
     }
   }
 
@@ -2148,12 +2605,15 @@ function App() {
     }, 'image/png')
   }
 
-  const selectedGroup =
-    graph && selectedNode
-      ? ({ kind: 'blocks', nodes: [selectedNode] } satisfies NodeGroup)
-      : graph && selectedGroupLabel
-        ? groupByLabel(graph, selectedGroupLabel)
-        : null
+  const selectedGroup = useMemo(
+    () =>
+      graph && selectedNode
+        ? ({ kind: 'blocks', nodes: [selectedNode] } satisfies NodeGroup)
+        : graph && selectedGroupLabel
+          ? groupByLabel(graph, selectedGroupLabel)
+          : null,
+    [graph, selectedGroupLabel, selectedNode],
+  )
   const selectedTensorInfo = graph
     ? groupTensorInfo(graph, selectedGroup)
     : { inputs: [], outputs: [] }
@@ -2306,12 +2766,39 @@ function App() {
       )
     : []
   const fusionDeviceRun = deviceRuns.find((run) => !run.error)
-  const fusionExecutionItems = selectedGroup
-    ? buildFusionExecutionItems(
-        selectedGroup.nodes,
-        fusionDeviceRun?.profileEvents ?? [],
-      )
-    : []
+  const graphFusionExecutionItems = useMemo(
+    () =>
+      graph && fusionDeviceRun
+        ? buildGraphFusionExecutionItems(
+            graph,
+            fusionDeviceRun.profileEvents ?? [],
+          )
+        : [],
+    [graph, fusionDeviceRun],
+  )
+  const graphFusionOpportunityItems = graphFusionExecutionItems.filter(
+    (item) => item.status === 'opportunity',
+  )
+  const graphEditableOpportunityItems = graphFusionOpportunityItems.filter(
+    isGraphEditableFusionItem,
+  )
+  const graphFusionFusedCount = graphFusionExecutionItems.filter(
+    (item) => item.status === 'fused',
+  ).length
+  const stagedFusionItems = graphEditableOpportunityItems.filter((item) =>
+    stagedFusionIds.includes(item.id),
+  )
+  const fusionExecutionItems = useMemo(
+    () =>
+      selectedGroup
+        ? buildFusionExecutionItems(
+            selectedGroup.nodes,
+            fusionDeviceRun?.profileEvents ?? [],
+            selectedGroupLabel ?? undefined,
+          )
+        : [],
+    [fusionDeviceRun, selectedGroup, selectedGroupLabel],
+  )
   const fusionRuntimeKernelCount = fusionExecutionItems.reduce(
     (total, item) => total + (item.status === 'fused' ? 1 : item.paths.length),
     0,
@@ -2545,6 +3032,28 @@ function App() {
               </button>
               {activeGroup ? <em>{activeGroup}</em> : null}
             </div>
+            {benchmarkProgress ? (
+              <div className="benchmark-progress" aria-label="Benchmark progress">
+                <div>
+                  <span>{benchmarkProgress.label}</span>
+                  <strong>
+                    {benchmarkProgress.current}/{benchmarkProgress.total}
+                  </strong>
+                </div>
+                <span className="progress-track">
+                  <span
+                    className="progress-fill"
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        (benchmarkProgress.current / benchmarkProgress.total) *
+                          100,
+                      )}%`,
+                    }}
+                  />
+                </span>
+              </div>
+            ) : null}
 
             {hasExecutionResults ? (
               <div className="device-grid">
@@ -3248,6 +3757,201 @@ function App() {
                     ) : null}
                   </article>
                 ))}
+              </div>
+            </section>
+          ) : null}
+
+          {graphEditableOpportunityItems.length ? (
+            <section className="optimizer-lab" aria-label="Graph optimizer lab">
+              <div className="optimizer-lab-header">
+                <div>
+                  <span>Graph Optimizer Lab</span>
+                  <strong>Whole-graph fusion opportunities</strong>
+                </div>
+                <div className="optimizer-lab-actions">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const allIds = graphEditableOpportunityItems.map(
+                        (item) => item.id,
+                      )
+                      const allStaged = allIds.every((id) =>
+                        stagedFusionIds.includes(id),
+                      )
+
+                      setStagedFusionIds(allStaged ? [] : allIds)
+                      setOptimizerRunState('idle')
+                      setOptimizerComparison(null)
+                    }}
+                    disabled={optimizerRunState === 'running'}
+                  >
+                    {graphEditableOpportunityItems.length > 0 &&
+                    graphEditableOpportunityItems.every((item) =>
+                      stagedFusionIds.includes(item.id),
+                    )
+                      ? 'Clear'
+                      : 'Queue All'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={executeOptimizerExperiment}
+                    disabled={
+                      !stagedFusionIds.length ||
+                      optimizerRunState === 'running'
+                    }
+                  >
+                    {optimizerRunState === 'running'
+                      ? 'Running'
+                      : 'Execute & Compare'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="optimizer-lab-summary">
+                <div>
+                  <strong>{graphEditableOpportunityItems.length}</strong>
+                  <span>graph edits</span>
+                </div>
+                <div>
+                  <strong>{graphFusionFusedCount}</strong>
+                  <span>already fused</span>
+                </div>
+                <div>
+                  <strong>{stagedFusionItems.length}</strong>
+                  <span>queued</span>
+                </div>
+              </div>
+
+              {optimizerComparison ? (
+                <div className="optimizer-result">
+                  <span>
+                    {optimizerComparison.error
+                      ? 'Experiment failed'
+                      : `ORT Runtime Optimizer · ${optimizerComparison.deviceLabel}`}
+                  </span>
+                  <strong>
+                    {optimizerComparison.error
+                      ? optimizerComparison.error
+                      : `${optimizerComparison.baselineTotalMs.toFixed(1)} ms → ${optimizerComparison.variantTotalMs?.toFixed(1)} ms`}
+                  </strong>
+                  {!optimizerComparison.error &&
+                  optimizerComparison.variantTotalMs !== undefined ? (
+                    <em>
+                      {Math.abs(
+                        ((optimizerComparison.baselineTotalMs -
+                          optimizerComparison.variantTotalMs) /
+                          optimizerComparison.baselineTotalMs) *
+                          100,
+                      ).toFixed(1)}
+                      %{' '}
+                      {optimizerComparison.variantTotalMs <=
+                      optimizerComparison.baselineTotalMs
+                        ? 'improvement'
+                        : 'regression'}{' '}
+                      · {optimizerComparison.stagedCount} queued
+                    </em>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {optimizerProgress ? (
+                <div className="benchmark-progress optimizer-progress">
+                  <div>
+                    <span>{optimizerProgress.label}</span>
+                    <strong>
+                      {optimizerProgress.current}/{optimizerProgress.total}
+                    </strong>
+                  </div>
+                  <span className="progress-track">
+                    <span
+                      className="progress-fill"
+                      style={{
+                        width: `${Math.min(
+                          100,
+                          (optimizerProgress.current / optimizerProgress.total) *
+                            100,
+                        )}%`,
+                      }}
+                    />
+                  </span>
+                </div>
+              ) : null}
+
+              <div className="optimizer-opportunity-list">
+                {graphEditableOpportunityItems.map((item) => {
+                  const isStaged = stagedFusionIds.includes(item.id)
+
+                  return (
+                    <article
+                      className={isStaged ? 'is-staged' : ''}
+                      key={item.id}
+                    >
+                      <div>
+                        <span>{item.groupLabel ?? 'Graph'}</span>
+                        <strong>{item.label}</strong>
+                        <p>{item.paths.join(' + ')}</p>
+                        {item.debugTimes ? <code>{item.debugTimes}</code> : null}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={optimizerRunState === 'running'}
+                        onClick={() =>
+                          setStagedFusionIds((ids) => {
+                            setOptimizerRunState('idle')
+                            setOptimizerComparison(null)
+
+                            return ids.includes(item.id)
+                              ? ids.filter((id) => id !== item.id)
+                              : [...ids, item.id]
+                          })
+                        }
+                      >
+                        {isStaged ? 'Queued' : 'Queue'}
+                      </button>
+                    </article>
+                  )
+                })}
+              </div>
+
+              {optimizerSteps.length ? (
+                <section
+                  className="optimizer-run-log"
+                  aria-label="Graph editor execution log"
+                >
+                  <div className="optimizer-run-log-header">
+                    <span>Graph Editor Execution</span>
+                    <strong>
+                      {optimizerRunState === 'running'
+                        ? 'Running'
+                        : optimizerRunState === 'complete'
+                          ? 'Complete'
+                          : optimizerRunState === 'error'
+                            ? 'Error'
+                            : 'Queued'}
+                    </strong>
+                  </div>
+                  <div className="optimizer-run-rows">
+                    {optimizerSteps.map((step, index) => (
+                      <div
+                        className={`optimizer-run-row optimizer-run-row-${step.status}`}
+                        key={step.id}
+                      >
+                        <span>{index + 1}</span>
+                        <strong>{step.label}</strong>
+                        <em>{step.status}</em>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              ) : null}
+            </section>
+          ) : hasExecutionResults ? (
+            <section className="optimizer-lab optimizer-lab-empty">
+              <div className="optimizer-lab-header">
+                <div>
+                  <span>Graph Optimizer Lab</span>
+                  <strong>No editable graph patterns found</strong>
+                </div>
               </div>
             </section>
           ) : null}
