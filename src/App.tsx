@@ -2717,66 +2717,44 @@ function App() {
                       {primaryFinding.label} is your primary optimization target.
                     </h3>
 
-                    <div className="finding-body">
-                      <section>
-                        <h4>Evidence</h4>
-                        <dl>
-                          <div>
-                            <dt>Runtime</dt>
-                            <dd>{primaryFinding.timeMs.toFixed(2)} ms</dd>
-                          </div>
-                          <div>
-                            <dt>Share</dt>
-                            <dd>{formatPercent(primaryFindingShare)}</dd>
-                          </div>
-                          <div>
-                            <dt>Compute</dt>
-                            <dd>{formatFlops(primaryFinding.stats.flops)}</dd>
-                          </div>
-                          <div>
-                            <dt>Tensor output</dt>
-                            <dd>{formatBytes(primaryFinding.stats.outputBytes)}</dd>
-                          </div>
-                        </dl>
-                      </section>
+                    <div className="finding-metrics">
+                      <div>
+                        <span>Runtime</span>
+                        <strong>{primaryFinding.timeMs.toFixed(2)} ms</strong>
+                      </div>
+                      <div>
+                        <span>Share</span>
+                        <strong>{formatPercent(primaryFindingShare)}</strong>
+                      </div>
+                      <div>
+                        <span>Compute</span>
+                        <strong>{formatFlops(primaryFinding.stats.flops)}</strong>
+                      </div>
+                      <div>
+                        <span>Output</span>
+                        <strong>{formatBytes(primaryFinding.stats.outputBytes)}</strong>
+                      </div>
+                    </div>
 
-                      <section>
-                        <h4>Why It Matters</h4>
-                        <p>
-                          {formatPercent(primaryFindingShare)} of measured
-                          inference time is concentrated in this stage.
-                        </p>
-                      </section>
+                    <p className="finding-impact">
+                      20% faster here saves ~
+                      {primaryFindingTwentyPercentSaveMs.toFixed(2)} ms (
+                      {formatPercent(primaryFindingTwentyPercentSaveShare)}
+                      overall). Max possible gain:{' '}
+                      {formatPercent(primaryFindingShare)}.
+                    </p>
 
-                      <section>
-                        <h4>Hypothesis</h4>
-                        <p>
-                          Making this stage infinitely fast can save at most{' '}
-                          {formatPercent(primaryFindingShare)}. A 20%
-                          improvement saves about{' '}
-                          {primaryFindingTwentyPercentSaveMs.toFixed(2)} ms (
-                          {formatPercent(primaryFindingTwentyPercentSaveShare)}
-                          overall).
-                        </p>
-                      </section>
-
-                      <section>
-                        <h4>Optimization ROI</h4>
-                        <dl>
-                          {primaryFindingRoiRows.map((row) => (
-                            <div key={row.improvement}>
-                              <dt>If {row.improvement}% faster</dt>
-                              <dd>
-                                ~{formatPercent(row.saveShare)}
-                              </dd>
-                            </div>
-                          ))}
-                          <div>
-                            <dt>Theoretical max</dt>
-                            <dd>~{formatPercent(primaryFindingShare)}</dd>
-                          </div>
-                        </dl>
-                      </section>
+                    <div className="finding-roi">
+                      {primaryFindingRoiRows.map((row) => (
+                        <span key={row.improvement}>
+                          {row.improvement}% faster
+                          <strong>~{formatPercent(row.saveShare)}</strong>
+                        </span>
+                      ))}
+                      <span>
+                        max
+                        <strong>~{formatPercent(primaryFindingShare)}</strong>
+                      </span>
                     </div>
 
                     <div className="finding-actions">
@@ -3066,6 +3044,7 @@ function App() {
             </section>
 
             {hasExecutionResults ? (
+            <div className="detail-column">
             <aside
               className={`layer-detail ${selectedGroup ? 'is-selected' : ''}`}
               aria-label="Layer detail"
@@ -3220,10 +3199,8 @@ function App() {
                 </ul>
               </div>
             </aside>
-            ) : null}
-          </div>
 
-          {hasExecutionResults && selectedGroup ? (
+          {selectedGroup ? (
             <section className="fusion-report" aria-label="Execution and fusion">
               <div className="fusion-report-header">
                 <span>Execution & Fusion</span>
@@ -3274,6 +3251,9 @@ function App() {
               </div>
             </section>
           ) : null}
+            </div>
+            ) : null}
+          </div>
           </div>
         </div>
         ) : null}
