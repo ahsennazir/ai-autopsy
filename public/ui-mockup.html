@@ -1,0 +1,769 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AI Autopsy UI Mockup</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #f4f3ee;
+        --panel: #fffefa;
+        --panel-subtle: #f8f6ee;
+        --ink: #171713;
+        --muted: #64635c;
+        --line: #d6d1c3;
+        --line-strong: #202019;
+        --gold: #d99a00;
+        --gold-soft: #fff1c8;
+        --lab: #00a99d;
+        --lab-soft: #def8f4;
+        --changed: #ffdd73;
+        --shadow: rgba(20, 20, 16, 0.12);
+        font-family:
+          Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+          "Segoe UI", sans-serif;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background:
+          linear-gradient(rgba(23, 23, 19, 0.035) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(23, 23, 19, 0.035) 1px, transparent 1px),
+          var(--bg);
+        background-size: 26px 26px;
+        color: var(--ink);
+      }
+
+      button {
+        font: inherit;
+      }
+
+      .shell {
+        width: min(1560px, 100%);
+        margin: 0 auto;
+        padding: 20px;
+      }
+
+      .mono,
+      .brand strong,
+      .eyebrow,
+      .stat span,
+      .graph-op span,
+      .table th,
+      .table td,
+      .button,
+      .runtime-row span,
+      .badge {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        letter-spacing: 0;
+      }
+
+      .topbar {
+        display: grid;
+        grid-template-columns: minmax(220px, auto) minmax(0, 1fr) auto;
+        gap: 14px;
+        align-items: center;
+        min-height: 64px;
+        padding: 12px;
+        border: 1px solid var(--line-strong);
+        border-radius: 8px;
+        background: var(--panel);
+        box-shadow: 4px 4px 0 var(--shadow);
+      }
+
+      .brand {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        min-width: 0;
+      }
+
+      .pixel {
+        width: 38px;
+        height: 38px;
+        border: 2px solid var(--ink);
+        border-radius: 5px;
+        background:
+          linear-gradient(90deg, var(--gold) 0 6px, transparent 6px 12px),
+          linear-gradient(0deg, rgba(23, 23, 19, 0.12) 0 6px, transparent 6px 12px),
+          var(--gold-soft);
+        background-size: 12px 12px;
+        image-rendering: pixelated;
+      }
+
+      .brand strong {
+        display: block;
+        font-size: 18px;
+        font-weight: 950;
+        line-height: 1;
+      }
+
+      .brand span,
+      .model-status span,
+      .muted {
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .model-status {
+        min-width: 0;
+        display: grid;
+        justify-items: center;
+        gap: 2px;
+        text-align: center;
+      }
+
+      .model-status strong {
+        overflow: hidden;
+        max-width: 100%;
+        font-size: 14px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .top-actions,
+      .toolbar,
+      .lab-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        justify-content: flex-end;
+      }
+
+      .button {
+        min-height: 34px;
+        padding: 0 11px;
+        border: 1px solid var(--line-strong);
+        border-radius: 5px;
+        background: var(--panel);
+        color: var(--ink);
+        font-size: 12px;
+        font-weight: 900;
+        cursor: pointer;
+      }
+
+      .button.primary {
+        background: var(--ink);
+        color: var(--panel);
+      }
+
+      .button.lab {
+        border-color: color-mix(in srgb, var(--lab) 72%, var(--ink));
+        background: color-mix(in srgb, var(--lab) 13%, var(--panel));
+      }
+
+      .button:disabled {
+        cursor: not-allowed;
+        opacity: 0.55;
+      }
+
+      .workspace {
+        display: grid;
+        gap: 16px;
+        margin-top: 16px;
+      }
+
+      .stage-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 340px;
+        gap: 16px;
+        align-items: start;
+      }
+
+      .panel {
+        min-width: 0;
+        border: 1px solid var(--line-strong);
+        border-radius: 8px;
+        background: var(--panel);
+        box-shadow: 4px 4px 0 var(--shadow);
+      }
+
+      .panel-head {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 12px;
+        align-items: center;
+        padding: 12px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .eyebrow {
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 950;
+        text-transform: uppercase;
+      }
+
+      .panel-head h2,
+      .panel-head h3,
+      .lab-title h2 {
+        margin: 2px 0 0;
+        font-size: 18px;
+        line-height: 1.1;
+      }
+
+      .stat-strip {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 8px;
+        padding: 12px;
+        border-bottom: 1px solid var(--line);
+        background: var(--panel-subtle);
+      }
+
+      .stat {
+        min-width: 0;
+        display: grid;
+        gap: 3px;
+        padding: 9px;
+        border: 1px solid var(--line);
+        border-radius: 5px;
+        background: var(--panel);
+      }
+
+      .stat span {
+        overflow: hidden;
+        color: var(--muted);
+        font-size: 10px;
+        font-weight: 900;
+        text-overflow: ellipsis;
+        text-transform: uppercase;
+        white-space: nowrap;
+      }
+
+      .stat strong {
+        font-size: 18px;
+      }
+
+      .graph-canvas {
+        overflow: auto;
+        padding: 18px;
+      }
+
+      .graph-flow {
+        min-width: 1040px;
+        display: grid;
+        grid-template-columns: 150px repeat(10, minmax(90px, 1fr)) 150px;
+        gap: 16px;
+        align-items: center;
+      }
+
+      .graph-op,
+      .endpoint {
+        position: relative;
+        min-height: 70px;
+        display: grid;
+        align-content: center;
+        gap: 4px;
+        padding: 10px;
+        border: 1px solid var(--line-strong);
+        border-radius: 6px;
+        background: var(--panel);
+      }
+
+      .graph-op::after,
+      .endpoint:first-child::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 100%;
+        width: 16px;
+        height: 1px;
+        background: var(--line-strong);
+      }
+
+      .graph-op.changed {
+        border-color: color-mix(in srgb, var(--gold) 72%, var(--ink));
+        background: var(--gold-soft);
+        box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--gold) 24%, transparent);
+      }
+
+      .graph-op strong,
+      .endpoint strong {
+        font-size: 13px;
+      }
+
+      .graph-op span,
+      .endpoint span {
+        overflow: hidden;
+        color: var(--muted);
+        font-size: 10px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .execution-card {
+        display: grid;
+        gap: 12px;
+        padding: 12px;
+      }
+
+      .progress {
+        height: 11px;
+        overflow: hidden;
+        border: 1px solid var(--ink);
+        border-radius: 99px;
+        background:
+          linear-gradient(90deg, rgba(23, 23, 19, 0.12) 1px, transparent 1px),
+          var(--panel-subtle);
+        background-size: 12px 12px;
+      }
+
+      .progress i {
+        display: block;
+        width: 72%;
+        height: 100%;
+        border-radius: inherit;
+        background: linear-gradient(90deg, var(--gold), var(--lab));
+        animation: pulse 1.5s ease-in-out infinite;
+      }
+
+      @keyframes pulse {
+        0%,
+        100% {
+          filter: saturate(0.9);
+        }
+        50% {
+          filter: saturate(1.35);
+        }
+      }
+
+      .profile-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 360px;
+        gap: 16px;
+      }
+
+      .runtime-list {
+        display: grid;
+        gap: 8px;
+        padding: 12px;
+      }
+
+      .runtime-row {
+        display: grid;
+        grid-template-columns: 140px minmax(0, 1fr) 80px;
+        gap: 10px;
+        align-items: center;
+      }
+
+      .runtime-row span,
+      .runtime-row em {
+        color: var(--muted);
+        font-size: 11px;
+        font-style: normal;
+      }
+
+      .track {
+        position: relative;
+        height: 14px;
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: 99px;
+        background: var(--panel-subtle);
+      }
+
+      .bar {
+        position: absolute;
+        inset: 0 auto 0 0;
+        width: var(--w);
+        border-radius: inherit;
+        background: color-mix(in srgb, var(--gold) 78%, var(--ink));
+      }
+
+      .bar.hot {
+        background: linear-gradient(90deg, var(--gold), #e7662f);
+      }
+
+      .finding-card {
+        display: grid;
+        gap: 10px;
+        padding: 12px;
+      }
+
+      .finding-card .hero-number {
+        font-size: 34px;
+        font-weight: 900;
+      }
+
+      .mini-table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+
+      .mini-table th,
+      .mini-table td {
+        padding: 8px 0;
+        border-top: 1px solid var(--line);
+        font-size: 12px;
+        text-align: left;
+      }
+
+      .mini-table td {
+        font-weight: 800;
+        text-align: right;
+      }
+
+      .lab-entry {
+        position: fixed;
+        right: 22px;
+        bottom: 22px;
+        z-index: 10;
+        box-shadow: 5px 5px 0 color-mix(in srgb, var(--lab) 20%, var(--shadow));
+      }
+
+      .lab-page {
+        display: grid;
+        gap: 16px;
+      }
+
+      .lab-shell {
+        border-color: color-mix(in srgb, var(--lab) 72%, var(--ink));
+        background: linear-gradient(180deg, var(--lab-soft), var(--panel) 260px);
+      }
+
+      .lab-title {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 12px;
+        align-items: center;
+        padding: 14px;
+        border-bottom: 1px solid color-mix(in srgb, var(--lab) 30%, var(--line));
+      }
+
+      .lab-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
+        gap: 14px;
+        padding: 14px;
+      }
+
+      .table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12px;
+      }
+
+      .table th,
+      .table td {
+        padding: 9px 8px;
+        border-bottom: 1px solid color-mix(in srgb, var(--lab) 18%, var(--line));
+        text-align: left;
+        vertical-align: middle;
+      }
+
+      .table th {
+        color: var(--muted);
+        font-size: 10px;
+        text-transform: uppercase;
+      }
+
+      .table td:last-child,
+      .table th:last-child {
+        text-align: right;
+      }
+
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        min-height: 22px;
+        padding: 0 7px;
+        border: 1px solid var(--line);
+        border-radius: 99px;
+        background: var(--panel);
+        color: var(--muted);
+        font-size: 10px;
+        font-weight: 900;
+        text-transform: uppercase;
+      }
+
+      .badge.editable {
+        border-color: color-mix(in srgb, var(--lab) 44%, var(--line-strong));
+        color: var(--lab);
+      }
+
+      .badge.locked {
+        color: var(--muted);
+      }
+
+      .updated-graph {
+        display: grid;
+        gap: 12px;
+      }
+
+      .updated-canvas {
+        overflow: auto;
+        padding: 14px;
+        border: 1px solid color-mix(in srgb, var(--lab) 32%, var(--line-strong));
+        border-radius: 6px;
+        background: color-mix(in srgb, var(--panel) 88%, white);
+      }
+
+      .updated-flow {
+        min-width: 760px;
+        display: grid;
+        grid-template-columns: repeat(7, minmax(96px, 1fr));
+        gap: 12px;
+        align-items: center;
+      }
+
+      .result-placeholder {
+        display: grid;
+        place-items: center;
+        min-height: 150px;
+        border: 1px dashed color-mix(in srgb, var(--lab) 40%, var(--line-strong));
+        border-radius: 6px;
+        color: var(--muted);
+        background: color-mix(in srgb, var(--panel) 78%, white);
+        text-align: center;
+      }
+
+      @media (max-width: 1100px) {
+        .stage-grid,
+        .profile-grid,
+        .lab-layout {
+          grid-template-columns: 1fr;
+        }
+
+        .stat-strip {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .topbar {
+          grid-template-columns: 1fr;
+        }
+
+        .model-status {
+          justify-items: start;
+          text-align: left;
+        }
+
+        .top-actions,
+        .toolbar,
+        .lab-actions {
+          justify-content: flex-start;
+        }
+      }
+
+      @media (max-width: 680px) {
+        .shell {
+          padding: 12px;
+        }
+
+        .stat-strip {
+          grid-template-columns: 1fr;
+        }
+
+        .runtime-row {
+          grid-template-columns: 96px minmax(0, 1fr) 62px;
+        }
+
+        .panel-head,
+        .lab-title {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <div class="brand">
+          <div class="pixel" aria-hidden="true"></div>
+          <div>
+            <strong>AI AUTOPSY</strong>
+            <span>model graph · profile · lab</span>
+          </div>
+        </div>
+        <div class="model-status">
+          <strong>emotion-ferplus-8.onnx</strong>
+          <span>Apple M detected · ready to execute</span>
+        </div>
+        <div class="top-actions">
+          <button class="button">Drop Model</button>
+          <button class="button primary">Execute</button>
+        </div>
+      </header>
+
+      <section class="workspace" aria-label="Main workspace">
+        <div class="stage-grid">
+          <section class="panel" aria-label="Model graph">
+            <div class="panel-head">
+              <div>
+                <span class="eyebrow">Model Graph</span>
+                <h2>Execution graph</h2>
+              </div>
+              <div class="toolbar">
+                <span class="badge">83 ops</span>
+                <span class="badge editable">12 editable</span>
+                <button class="button">Export PNG</button>
+              </div>
+            </div>
+            <div class="stat-strip">
+              <div class="stat"><span>Inputs</span><strong>1</strong></div>
+              <div class="stat"><span>Outputs</span><strong>1</strong></div>
+              <div class="stat"><span>Parameters</span><strong>11.7M</strong></div>
+              <div class="stat"><span>Compute</span><strong>1.8G</strong></div>
+            </div>
+            <div class="graph-canvas">
+              <div class="graph-flow">
+                <div class="endpoint"><strong>Input</strong><span>Input3</span></div>
+                <div class="graph-op"><strong>Reshape</strong><span>Times622_reshape1</span></div>
+                <div class="graph-op"><strong>Preprocess</strong><span>Sub → Div</span></div>
+                <div class="graph-op"><strong>Conv</strong><span>Convolution362</span></div>
+                <div class="graph-op"><strong>Add</strong><span>Plus364</span></div>
+                <div class="graph-op"><strong>Relu</strong><span>ReLU366</span></div>
+                <div class="graph-op"><strong>MaxPool</strong><span>Pooling398</span></div>
+                <div class="graph-op changed"><strong>Dropout</strong><span>editable removal</span></div>
+                <div class="graph-op"><strong>MatMul</strong><span>Times690</span></div>
+                <div class="graph-op changed"><strong>Gemm</strong><span>updated candidate</span></div>
+                <div class="graph-op"><strong>Add</strong><span>Plus692</span></div>
+                <div class="endpoint"><strong>Output</strong><span>Plus692_Output_0</span></div>
+              </div>
+            </div>
+          </section>
+
+          <aside class="panel execution-card" aria-label="Execution">
+            <div class="panel-head" style="padding:0;border:0">
+              <div>
+                <span class="eyebrow">Runtime</span>
+                <h3>Apple M</h3>
+              </div>
+              <span class="badge editable">found</span>
+            </div>
+            <button class="button primary">Execute 500 runs</button>
+            <div class="progress"><i></i></div>
+            <div class="stat"><span>Status</span><strong>362 / 500</strong></div>
+            <p class="muted">The progress bar stays here. This is the only thing moving during baseline execution.</p>
+          </aside>
+        </div>
+
+        <div class="profile-grid">
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <span class="eyebrow">Profile</span>
+                <h2>Runtime Gantt</h2>
+              </div>
+              <span class="badge">Apple M · 7.7 ms</span>
+            </div>
+            <div class="runtime-list">
+              <div class="runtime-row"><span>Preprocess</span><div class="track"><i class="bar" style="--w:16%"></i></div><em>1.2 ms</em></div>
+              <div class="runtime-row"><span>Convolution362</span><div class="track"><i class="bar" style="--w:12%"></i></div><em>0.9 ms</em></div>
+              <div class="runtime-row"><span>Pooling398</span><div class="track"><i class="bar" style="--w:7%"></i></div><em>0.5 ms</em></div>
+              <div class="runtime-row"><span>Convolution548</span><div class="track"><i class="bar hot" style="--w:38%"></i></div><em>2.9 ms</em></div>
+              <div class="runtime-row"><span>Times690</span><div class="track"><i class="bar" style="--w:10%"></i></div><em>0.8 ms</em></div>
+            </div>
+          </section>
+
+          <aside class="panel finding-card">
+            <span class="eyebrow">Selected operator</span>
+            <div class="hero-number">2.9 ms</div>
+            <strong>Convolution548</strong>
+            <table class="mini-table">
+              <tr><th>Input</th><td>[1, 64, 12, 12]</td></tr>
+              <tr><th>Output</th><td>[1, 128, 6, 6]</td></tr>
+              <tr><th>Share</th><td>37.6%</td></tr>
+              <tr><th>Source</th><td>ORT Profiler</td></tr>
+            </table>
+          </aside>
+        </div>
+      </section>
+
+      <button class="button lab lab-entry">Take me to Lab</button>
+
+      <section class="workspace lab-page" aria-label="Lab workspace">
+        <section class="panel lab-shell">
+          <div class="lab-title">
+            <div>
+              <span class="eyebrow">Graph Lab</span>
+              <h2>Deterministic rewrite workbench</h2>
+            </div>
+            <div class="lab-actions">
+              <button class="button">Back</button>
+              <button class="button lab">Stage All</button>
+              <button class="button lab">Update Graph</button>
+              <button class="button lab">Execute & Compare</button>
+              <button class="button" disabled>Export ONNX</button>
+            </div>
+          </div>
+
+          <div class="lab-layout">
+            <section class="panel" style="box-shadow:none">
+              <div class="panel-head">
+                <div>
+                  <span class="eyebrow">Candidates</span>
+                  <h3>Editable rewrites</h3>
+                </div>
+                <span class="badge editable">12 editable</span>
+              </div>
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th>Rewrite</th>
+                    <th>Path</th>
+                    <th>Status</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Remove Dropout</td>
+                    <td>Dropout408</td>
+                    <td><span class="badge editable">editable</span></td>
+                    <td><button class="button lab">Stage</button></td>
+                  </tr>
+                  <tr>
+                    <td>MatMul + Add → Gemm</td>
+                    <td>Times690 + Plus692</td>
+                    <td><span class="badge editable">editable</span></td>
+                    <td><button class="button lab">Stage</button></td>
+                  </tr>
+                  <tr>
+                    <td>Conv + Add</td>
+                    <td>Convolution362 + Plus364</td>
+                    <td><span class="badge locked">locked · broadcast bias</span></td>
+                    <td><button class="button" disabled>Locked</button></td>
+                  </tr>
+                </tbody>
+              </table>
+            </section>
+
+            <section class="updated-graph">
+              <div class="panel updated-canvas" style="box-shadow:none">
+                <div class="panel-head" style="padding:0 0 10px;border:0">
+                  <div>
+                    <span class="eyebrow">Updated Graph Preview</span>
+                    <h3>Changed ops highlighted</h3>
+                  </div>
+                  <span class="badge editable">ready after update</span>
+                </div>
+                <div class="updated-flow">
+                  <div class="graph-op"><strong>Input</strong><span>Input3</span></div>
+                  <div class="graph-op"><strong>Conv</strong><span>Convolution362</span></div>
+                  <div class="graph-op changed"><strong>Dropout removed</strong><span>rewired</span></div>
+                  <div class="graph-op"><strong>MatMul</strong><span>Times656</span></div>
+                  <div class="graph-op changed"><strong>Gemm</strong><span>Times690 + Plus692</span></div>
+                  <div class="graph-op"><strong>Relu</strong><span>ReLU670</span></div>
+                  <div class="graph-op"><strong>Output</strong><span>Plus692</span></div>
+                </div>
+              </div>
+
+              <div class="result-placeholder">
+                <div>
+                  <strong>Experiment result appears here after Execute & Compare.</strong>
+                  <p class="muted">No result card is shown before the comparison exists.</p>
+                </div>
+              </div>
+            </section>
+          </div>
+        </section>
+      </section>
+    </main>
+  </body>
+</html>

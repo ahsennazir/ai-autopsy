@@ -60,25 +60,7 @@ type DeviceRun = {
   error?: string
   note?: string
   profileEvents?: WebGpuProfileEvent[]
-}
-
-type FusionExecutionItem = {
-  debugTimes?: string
-  groupLabel?: string
-  id: string
-  label: string
-  nodeIds: string[]
-  paths: string[]
-  reason: string
-  status: 'fused' | 'opportunity' | 'separate'
-}
-
-type OptimizerComparison = {
-  baselineTotalMs: number
-  deviceLabel: string
-  error?: string
-  stagedCount: number
-  variantTotalMs?: number
+  samples?: number[]
 }
 
 type BenchmarkProgress = {
@@ -87,17 +69,25 @@ type BenchmarkProgress = {
   total: number
 }
 
-type OptimizerStep = {
+type RewriteOpportunity = {
+  detail: string
+  editable: boolean
   id: string
-  label: string
-  status:
-    | 'queued'
-    | 'editing'
-    | 'applied'
-    | 'skipped'
-    | 'running'
-    | 'complete'
-    | 'error'
+  impact: string
+  reason?: string
+  title: string
+}
+
+type RewriteLabState = 'idle' | 'updating' | 'ready' | 'running' | 'error'
+
+type RewriteComparison = {
+  baselineMs: number
+  baselineP95Ms: number
+  baselineStdMs: number
+  deviceLabel: string
+  variantMs: number
+  variantP95Ms: number
+  variantStdMs: number
 }
 
 type WebGpuProfileEvent = {
@@ -110,15 +100,6 @@ type WebGpuProfileEvent = {
 }
 
 const MEASURED_RUNS = 500
-const GLOBAL_OPS = {
-  activations: ['relu', 'leakyrelu', 'gelu', 'sigmoid', 'tanh', 'silu'],
-  compute: ['conv', 'gemm', 'matmul'],
-  merge: ['add'],
-  normalization: ['batchnormalization'],
-  pooling: ['maxpool', 'averagepool', 'globalaveragepool'],
-  structural: ['flatten', 'reshape', 'transpose'],
-}
-
 function readMessage<T>(
   reader: Reader,
   parse: (reader: Reader, end: number) => T,
@@ -349,9 +330,7 @@ function groupGraphNodes(nodes: GraphNode[]): NodeGroup[] {
     const label = kind === 'layers' ? netLayerGroupName(node.name) : undefined
     const last = groups.at(-1)
 
-    if (last?.kind === 'blocks' && kind === 'blocks') {
-      last.nodes.push(node)
-    } else if (last?.kind === 'preprocess' && kind === 'preprocess') {
+    if (last?.kind === 'preprocess' && kind === 'preprocess') {
       last.nodes.push(node)
     } else if (
       last?.kind === 'layers' &&
@@ -391,7 +370,9 @@ function graphGroupLabel(group: NodeGroup) {
   if (group.kind === 'layers') return group.label
   if (group.kind === 'preprocess') return 'Preprocess'
 
-  return group.nodes.length === 1 ? group.nodes[0].opType : 'Ops'
+  const node = group.nodes[0]
+
+  return node.name || node.opType
 }
 
 function rankedGroupLabels(groups: NodeGroup[]) {
@@ -727,6 +708,26 @@ function formatBytes(value: number) {
   return `${Math.round(value).toLocaleString()} B`
 }
 
+function formatSignedFlops(value: number) {
+  if (!value) return '0 FLOPs'
+
+  const sign = value > 0 ? '+' : '-'
+  return `${sign}${formatFlops(Math.abs(value))}`
+}
+
+function formatSignedBytes(value: number) {
+  if (!value) return '0 B'
+
+  const sign = value > 0 ? '+' : '-'
+  return `${sign}${formatBytes(Math.abs(value))}`
+}
+
+function formatSignedInteger(value: number) {
+  if (!value) return '0'
+
+  return `${value > 0 ? '+' : '-'}${formatInteger(Math.abs(value))}`
+}
+
 function groupStats(graph: ModelGraph, group: NodeGroup | null) {
   const initializerNames = new Set(graph.initializers)
   const countedParameters = new Set<string>()
@@ -825,345 +826,183 @@ function smallOpFamily(family: string) {
   return family === 'Elementwise' || family === 'Shape'
 }
 
-function normalizedOpType(opType: string) {
-  return opType.toLowerCase()
-}
-
-function isGlobalOp(opType: string, category: keyof typeof GLOBAL_OPS) {
-  return GLOBAL_OPS[category].includes(normalizedOpType(opType))
-}
-
 function graphNodePath(node: GraphNode) {
   return netLayerPath(node.name) || node.name || node.opType
 }
 
-function isFusablePair(left: GraphNode, right: GraphNode) {
-  if (isGlobalOp(left.opType, 'compute') && isGlobalOp(right.opType, 'normalization')) {
-    return 'Compute followed by BatchNormalization can often be folded.'
-  }
-
-  if (isGlobalOp(left.opType, 'compute') && isGlobalOp(right.opType, 'activations')) {
-    return 'Compute followed by activation is a common runtime fusion pattern.'
-  }
-
-  if (isGlobalOp(left.opType, 'merge') && isGlobalOp(right.opType, 'activations')) {
-    return 'Add followed by activation is an elementwise fusion pattern.'
-  }
-
-  return ''
+function safeModelBaseName(modelName: string | undefined) {
+  return (modelName ?? 'model')
+    .replace(/\.onnx$/i, '')
+    .replace(/\W+/g, '-')
+    .replace(/^-+|-+$/g, '')
 }
 
-function isFusableTriple(first: GraphNode, second: GraphNode, third: GraphNode) {
-  if (
-    isGlobalOp(first.opType, 'compute') &&
-    isGlobalOp(second.opType, 'merge') &&
-    isGlobalOp(third.opType, 'activations')
-  ) {
-    return 'Compute followed by Add and activation is a common residual fusion pattern.'
-  }
-
-  return ''
-}
-
-function strictProfileTerms(node: GraphNode) {
-  return [
-    node.name,
-    graphNodePath(node),
-    ...node.outputs,
-  ]
-    .map(normalizeProfileName)
-    .filter((term) => term.length > 6)
-}
-
-function eventProfileText(event: WebGpuProfileEvent) {
-  return [
-    event.kernelName,
-    event.programName,
-    event.kernelType,
-  ]
-    .map(normalizeProfileName)
-    .join(' ')
-}
-
-function eventMatchesNode(event: WebGpuProfileEvent, node: GraphNode) {
-  const terms = strictProfileTerms(node)
-
-  if (!terms.length || event.sampleIndex < 0) return false
-
-  const eventText = eventProfileText(event)
-
-  return terms.some((term) => eventText.includes(term))
-}
-
-function nodeProfileEvents(
-  node: GraphNode,
-  profileEvents: WebGpuProfileEvent[],
-  scopeNodes: GraphNode[] = [],
-) {
-  const scopedNodes = scopeNodes.filter((scopeNode) => scopeNode.id !== node.id)
-
-  return profileEvents.filter((event) => {
-    if (!eventMatchesNode(event, node)) return false
-
-    return !scopedNodes.some((scopeNode) => eventMatchesNode(event, scopeNode))
-  })
-}
-
-function nodeProfileTimeMs(
-  node: GraphNode,
-  profileEvents: WebGpuProfileEvent[],
-  scopeNodes: GraphNode[] = [],
-) {
-  const events = nodeProfileEvents(node, profileEvents, scopeNodes)
-
-  if (!events.length) return 0
-
-  const sampleDurations = events.reduce((samples, event) => {
-    samples.set(
-      event.sampleIndex,
-      (samples.get(event.sampleIndex) ?? 0) +
-        (event.endTime - event.startTime) / 1_000_000,
-    )
-
-    return samples
-  }, new Map<number, number>())
-
-  return mean([...sampleDurations.values()])
-}
-
-function formatDebugTime(
-  node: GraphNode,
-  profileEvents: WebGpuProfileEvent[],
-  scopeNodes: GraphNode[],
-) {
-  const events = nodeProfileEvents(node, profileEvents, scopeNodes)
-
-  if (!events.length) return `${node.opType} not reported`
-
-  return `${node.opType} ${nodeProfileTimeMs(node, profileEvents, scopeNodes).toFixed(2)} ms`
-}
-
-function nodeHasRuntimeKernel(
-  node: GraphNode,
-  profileEvents: WebGpuProfileEvent[],
-  scopeNodes: GraphNode[],
-) {
-  const events = nodeProfileEvents(node, profileEvents, scopeNodes)
-
-  return events.length > 0
-}
-
-function buildFusionExecutionItems(
-  nodes: GraphNode[],
-  profileEvents: WebGpuProfileEvent[],
-  groupLabel?: string,
-) {
-  const items: FusionExecutionItem[] = []
-  let index = 0
-
-  while (index < nodes.length) {
-    const node = nodes[index]
-    const next = nodes[index + 1]
-    const third = nodes[index + 2]
-    const tripleReason = next && third ? isFusableTriple(node, next, third) : ''
-    const fusionReason = next ? isFusablePair(node, next) : ''
-
-    if (next && third && tripleReason) {
-      const addHasKernel = nodeHasRuntimeKernel(next, profileEvents, nodes)
-      const activationHasKernel = nodeHasRuntimeKernel(third, profileEvents, nodes)
-      const status = addHasKernel || activationHasKernel ? 'opportunity' : 'fused'
-
-      items.push({
-        debugTimes:
-          status === 'opportunity'
-            ? [
-                formatDebugTime(node, profileEvents, nodes),
-                formatDebugTime(next, profileEvents, nodes),
-                formatDebugTime(third, profileEvents, nodes),
-              ].join(' / ')
-            : undefined,
-        id: `${node.id}-${next.id}-${third.id}`,
-        groupLabel,
-        label: `${node.opType} → ${next.opType} → ${third.opType}`,
-        nodeIds: [node.id, next.id, third.id],
-        paths: [graphNodePath(node), graphNodePath(next), graphNodePath(third)],
-        reason:
-          status === 'opportunity'
-            ? tripleReason
-            : 'Add/activation tail not emitted by profiler.',
-        status,
-      })
-      index += 3
-      continue
-    }
-
-    if (next && fusionReason) {
-      const rightHasKernel = nodeHasRuntimeKernel(next, profileEvents, nodes)
-      const status = rightHasKernel ? 'opportunity' : 'fused'
-
-      items.push({
-        debugTimes:
-          status === 'opportunity'
-            ? `${formatDebugTime(node, profileEvents, nodes)} / ${formatDebugTime(next, profileEvents, nodes)}`
-            : undefined,
-        id: `${node.id}-${next.id}`,
-        groupLabel,
-        label: `${node.opType} → ${next.opType}`,
-        nodeIds: [node.id, next.id],
-        paths: [graphNodePath(node), graphNodePath(next)],
-        reason:
-          status === 'opportunity'
-            ? fusionReason
-            : 'Follower op not emitted by profiler.',
-        status,
-      })
-      index += 2
-      continue
-    }
-
-    items.push({
-      id: node.id,
-      groupLabel,
-      label: node.opType,
-      nodeIds: [node.id],
-      paths: [graphNodePath(node)],
-      reason: isGlobalOp(node.opType, 'pooling')
-        ? 'Pooling generally needs a separate kernel.'
-        : isGlobalOp(node.opType, 'compute')
-          ? 'Compute operation emitted as its own runtime kernel.'
-          : 'No conservative fusion pattern applies.',
-      status: nodeHasRuntimeKernel(node, profileEvents, nodes) ? 'separate' : 'fused',
-    })
-    index += 1
-  }
-
-  return items
-}
-
-function buildGraphFusionExecutionItems(
+function isOneDimensionalConvBias(
   graph: ModelGraph,
-  profileEvents: WebGpuProfileEvent[],
+  conv: GraphNode,
+  biasName: string | undefined,
 ) {
-  const groups = groupGraphNodes(graph.nodes)
-  const labels = rankedGroupLabels(groups)
+  if (!biasName) return false
 
-  return groups.flatMap((group, index) =>
-    buildFusionExecutionItems(group.nodes, profileEvents, labels[index]),
-  )
+  const biasShape = parseShapeValues(graph.valueShapes[biasName])
+  const outputShape = parseShapeValues(graph.valueShapes[conv.outputs[0]])
+  const outChannels = outputShape[1]
+
+  return biasShape.length === 1 && (!outChannels || biasShape[0] === outChannels)
 }
 
-function patchGraphForFusedConvRelu(graphBytes: Uint8Array, item: FusionExecutionItem) {
-  const convIndex = parseNodeIndex(item.nodeIds[0] ?? '')
-  const reluIndex = parseNodeIndex(item.nodeIds[1] ?? '')
-  const graphFields = readRawProtoFields(graphBytes)
-  const nodeBytes = graphFields
-    .filter((field) => field.field === 1 && field.wireType === 2 && field.data)
-    .map((field) => field.data!)
-  const convNode = nodeBytes[convIndex]
-  const reluNode = nodeBytes[reluIndex]
+function buildExactRewriteOpportunities(graph: ModelGraph) {
+  const opportunities: RewriteOpportunity[] = []
+  const graphOutputs = new Set(graph.outputs)
+  const outputToNode = new Map<string, GraphNode>()
+  const valueConsumers = new Map<string, GraphNode[]>()
 
-  if (!convNode || !reluNode) {
-    return { applied: false, bytes: graphBytes, message: 'Target nodes missing.' }
-  }
+  for (const node of graph.nodes) {
+    for (const output of node.outputs) {
+      outputToNode.set(output, node)
+    }
 
-  const conv = parseNodeBytes(convNode)
-  const relu = parseNodeBytes(reluNode)
-
-  if (conv.opType !== 'Conv' || relu.opType !== 'Relu') {
-    return { applied: false, bytes: graphBytes, message: 'Pattern is not Conv → Relu.' }
-  }
-
-  if (relu.inputs[0] !== conv.outputs[0]) {
-    return { applied: false, bytes: graphBytes, message: 'Relu does not consume Conv output.' }
-  }
-
-  const convOutputConsumers = nodeBytes
-    .map(parseNodeBytes)
-    .filter((node, index) => index !== reluIndex && node.inputs.includes(conv.outputs[0]))
-
-  if (convOutputConsumers.length) {
-    return {
-      applied: false,
-      bytes: graphBytes,
-      message: 'Conv output has additional consumers.',
+    for (const input of node.inputs) {
+      valueConsumers.set(input, [...(valueConsumers.get(input) ?? []), node])
     }
   }
 
-  let nodeIndex = 0
-  const parts: Uint8Array[] = []
+  const initializerNames = new Set(graph.initializers)
+  const firstConsumer = (node: GraphNode) =>
+    node.outputs.length === 1
+      ? valueConsumers.get(node.outputs[0])?.[0]
+      : undefined
+  const hasSingleConsumer = (node: GraphNode) =>
+    node.outputs.length === 1 &&
+    (valueConsumers.get(node.outputs[0])?.length ?? 0) === 1
+  const hasInitializerBias = (node: GraphNode) =>
+    node.inputs.some((input) => initializerNames.has(input))
 
-  for (const field of graphFields) {
-    if (field.field !== 1 || field.wireType !== 2 || !field.data) {
-      parts.push(field.raw)
-      continue
-    }
+  const requiredNodes = new Set<string>()
+  const pendingValues = [...graph.outputs]
 
-    if (nodeIndex === convIndex) {
-      parts.push(
-        encodeMessageField(
-          1,
-          rewriteConvNodeAsFusedConv(convNode, relu.outputs, 'Relu'),
-        ),
-      )
-    } else if (nodeIndex !== reluIndex) {
-      parts.push(field.raw)
-    }
+  while (pendingValues.length) {
+    const value = pendingValues.pop()
+    if (!value) continue
 
-    nodeIndex += 1
+    const producer = outputToNode.get(value)
+    if (!producer || requiredNodes.has(producer.id)) continue
+
+    requiredNodes.add(producer.id)
+    pendingValues.push(...producer.inputs)
   }
 
-  return {
-    applied: true,
-    bytes: concatBytes(parts),
-    message: 'Conv and Relu replaced with com.microsoft.FusedConv.',
-  }
-}
-
-function patchModelGraph(bytes: Uint8Array, item: FusionExecutionItem) {
-  const modelFields = readRawProtoFields(bytes)
-  const parts: Uint8Array[] = []
-  let applied = false
-  let message = 'No supported graph rewrite for this pattern.'
-  let hasMicrosoftOpset = false
-
-  for (const field of modelFields) {
-    if (field.field === 8 && field.wireType === 2 && field.data) {
-      const opsetFields = readRawProtoFields(field.data)
-      hasMicrosoftOpset ||= opsetFields.some(
-        (opsetField) =>
-          opsetField.field === 1 &&
-          opsetField.data &&
-          readStringFromBytes(opsetField.data) === 'com.microsoft',
-      )
-    }
+  const deadNodes = graph.nodes.filter((node) => !requiredNodes.has(node.id))
+  if (deadNodes.length) {
+    opportunities.push({
+      detail: 'Nodes that do not contribute to model outputs can be removed.',
+      editable: false,
+      id: 'dead-nodes',
+      impact: `${deadNodes.length} node${deadNodes.length === 1 ? '' : 's'}`,
+      reason: 'Dead-node removal needs whole-graph value pruning.',
+      title: 'Remove unreachable nodes',
+    })
   }
 
-  for (const field of modelFields) {
-    if (field.field === 7 && field.wireType === 2 && field.data) {
-      const edit = patchGraphForFusedConvRelu(field.data, item)
-      applied = edit.applied
-      message = edit.message
-      parts.push(encodeMessageField(7, edit.bytes))
-    } else {
-      parts.push(field.raw)
+  for (const node of graph.nodes) {
+    if (
+      node.opType === 'Identity' &&
+      node.inputs[0] &&
+      node.outputs[0] &&
+      !graphOutputs.has(node.outputs[0])
+    ) {
+      opportunities.push({
+        detail: graphNodePath(node),
+        editable: false,
+        id: node.id,
+        impact: '1 node',
+        reason: 'Identity bypass editor is not enabled yet.',
+        title: 'Bypass Identity',
+      })
     }
   }
 
-  if (applied && !hasMicrosoftOpset) {
-    parts.push(encodeMicrosoftOpsetImport())
+  for (const node of graph.nodes) {
+    const next = firstConsumer(node)
+
+    if (
+      next?.opType === 'Add' &&
+      hasSingleConsumer(node) &&
+      hasInitializerBias(next)
+    ) {
+      if (node.opType === 'MatMul') {
+        opportunities.push({
+          detail: `${graphNodePath(node)} + ${graphNodePath(next)}`,
+          editable: true,
+          id: next.id,
+          impact: '2 ops -> Gemm',
+          title: 'Rewrite MatMul + bias Add',
+        })
+      } else if (node.opType === 'Conv') {
+        const biasInput = next.inputs.find((input) => initializerNames.has(input))
+        const hasValidConvBias =
+          node.inputs.length === 2 &&
+          isOneDimensionalConvBias(graph, node, biasInput)
+
+        opportunities.push({
+          detail: `${graphNodePath(node)} + ${graphNodePath(next)}`,
+          editable: hasValidConvBias,
+          id: next.id,
+          impact: 'fold bias',
+          reason:
+            node.inputs.length !== 2
+              ? 'Conv already has a bias; merging tensors is not enabled yet.'
+              : hasValidConvBias
+                ? undefined
+                : 'Add bias is broadcast-shaped; Conv bias requires [out_channels].',
+          title: 'Fold Conv bias Add',
+        })
+      }
+    }
+
+    if (
+      node.opType === 'Dropout' &&
+      node.outputs[0] &&
+      !graphOutputs.has(node.outputs[0]) &&
+      node.outputs
+        .slice(1)
+        .every(
+          (output) =>
+            !graphOutputs.has(output) &&
+            !(valueConsumers.get(output)?.length ?? 0),
+        )
+    ) {
+      opportunities.push({
+        detail: graphNodePath(node),
+        editable: true,
+        id: node.id,
+        impact: '1 op',
+        title: 'Remove inference Dropout',
+      })
+    }
   }
 
-  return { applied, bytes: concatBytes(parts), message }
-}
+  for (const node of graph.nodes) {
+    if (node.opType !== 'Sub' || !hasSingleConsumer(node)) continue
 
-function isGraphEditableFusionItem(item: FusionExecutionItem) {
-  return item.label === 'Conv → Relu' && item.nodeIds.length === 2
-}
+    const div = firstConsumer(node)
+    if (div?.opType !== 'Div' || !hasSingleConsumer(div)) continue
 
-function applyQueuedGraphEdit(bytes: Uint8Array, item: FusionExecutionItem) {
-  return patchModelGraph(bytes, item)
-}
+    const conv = firstConsumer(div)
+    if (conv?.opType !== 'Conv') continue
 
+    opportunities.push({
+      detail: `${graphNodePath(node)} -> ${graphNodePath(div)} -> ${graphNodePath(conv)}`,
+      editable: false,
+      id: `${node.id}-${div.id}-${conv.id}`,
+      impact: 'fold into first Conv',
+      reason: 'Preprocess folding requires weight/bias tensor rewriting.',
+      title: 'Fold input normalization',
+    })
+  }
+
+  return opportunities
+}
 function isDataMovementNode(node: GraphNode) {
   return ['Concat', 'Flatten', 'Reshape', 'Squeeze', 'Transpose', 'Unsqueeze']
     .includes(node.opType)
@@ -1263,6 +1102,18 @@ function median(values: number[]) {
   return (sorted[middle - 1] + sorted[middle]) / 2
 }
 
+function percentile(values: number[], percentileValue: number) {
+  if (!values.length) return 0
+
+  const sorted = [...values].sort((first, second) => first - second)
+  const index = Math.min(
+    sorted.length - 1,
+    Math.max(0, Math.ceil((percentileValue / 100) * sorted.length) - 1),
+  )
+
+  return sorted[index]
+}
+
 function nodeMainLayerName(node: GraphNode) {
   if (isNetLayer(node)) return netLayerGroupName(node.name)
   if (isPreprocessLayer(node)) return 'Preprocess'
@@ -1315,10 +1166,6 @@ function encodeStringField(field: number, value: string) {
   ])
 }
 
-function encodeVarintField(field: number, value: number) {
-  return concatBytes([encodeVarint((field << 3) | 0), encodeVarint(value)])
-}
-
 function readStringFromBytes(bytes: Uint8Array) {
   return new TextDecoder().decode(bytes)
 }
@@ -1362,18 +1209,12 @@ function readRawProtoFields(bytes: Uint8Array) {
   return fields
 }
 
-function parseNodeIndex(id: string) {
-  const match = id.match(/-(\d+)$/)
-
-  return match ? Number(match[1]) : -1
-}
-
-function parseNodeBytes(bytes: Uint8Array) {
+function parseNodeBytes(bytes: Uint8Array, index: number) {
   const fields = readRawProtoFields(bytes)
   const inputs: string[] = []
   const outputs: string[] = []
   let name = ''
-  let opType = ''
+  let opType = 'Node'
 
   for (const field of fields) {
     if (field.wireType !== 2 || !field.data) continue
@@ -1383,60 +1224,253 @@ function parseNodeBytes(bytes: Uint8Array) {
     else if (field.field === 4) opType = readStringFromBytes(field.data)
   }
 
-  return { fields, inputs, name, opType, outputs }
+  return {
+    fields,
+    id: `${opType}-${index}`,
+    inputs,
+    name,
+    opType,
+    outputs,
+  }
 }
 
-function encodeActivationAttribute(activation: string) {
-  return encodeMessageField(
-    5,
-    concatBytes([
-      encodeStringField(1, 'activation'),
-      encodeStringField(4, activation),
-      encodeVarintField(20, 3),
-    ]),
-  )
-}
-
-function rewriteConvNodeAsFusedConv(
-  convBytes: Uint8Array,
-  outputs: string[],
-  activation: string,
+function encodeNodeFields(
+  fields: RawProtoField[],
+  updates: {
+    inputs?: string[]
+    opType?: string
+    outputs?: string[]
+  },
 ) {
-  const parsed = parseNodeBytes(convBytes)
   const parts: Uint8Array[] = []
+  let wroteInputs = false
+  let wroteOutputs = false
   let wroteOpType = false
-  let wroteDomain = false
 
-  for (const field of parsed.fields) {
-    if (field.field === 2) continue
+  for (const field of fields) {
+    if (field.field === 1 && updates.inputs) {
+      if (!wroteInputs) {
+        for (const input of updates.inputs) {
+          parts.push(encodeStringField(1, input))
+        }
+        wroteInputs = true
+      }
+      continue
+    }
 
-    if (field.field === 4) {
-      parts.push(encodeStringField(4, 'FusedConv'))
-      wroteOpType = true
-    } else if (field.field === 7) {
-      parts.push(encodeStringField(7, 'com.microsoft'))
-      wroteDomain = true
-    } else {
-      parts.push(field.raw)
+    if (field.field === 2 && updates.outputs) {
+      if (!wroteOutputs) {
+        for (const output of updates.outputs) {
+          parts.push(encodeStringField(2, output))
+        }
+        wroteOutputs = true
+      }
+      continue
+    }
+
+    if (field.field === 4 && updates.opType) {
+      if (!wroteOpType) {
+        parts.push(encodeStringField(4, updates.opType))
+        wroteOpType = true
+      }
+      continue
+    }
+
+    parts.push(field.raw)
+  }
+
+  if (updates.inputs && !wroteInputs) {
+    for (const input of updates.inputs) {
+      parts.push(encodeStringField(1, input))
     }
   }
 
-  if (!wroteOpType) parts.push(encodeStringField(4, 'FusedConv'))
-  if (!wroteDomain) parts.push(encodeStringField(7, 'com.microsoft'))
-
-  for (const output of outputs) {
-    parts.push(encodeStringField(2, output))
+  if (updates.outputs && !wroteOutputs) {
+    for (const output of updates.outputs) {
+      parts.push(encodeStringField(2, output))
+    }
   }
-  parts.push(encodeActivationAttribute(activation))
+
+  if (updates.opType && !wroteOpType) {
+    parts.push(encodeStringField(4, updates.opType))
+  }
 
   return concatBytes(parts)
 }
 
-function encodeMicrosoftOpsetImport() {
-  return encodeMessageField(
-    8,
-    concatBytes([encodeStringField(1, 'com.microsoft'), encodeVarintField(2, 1)]),
-  )
+function rewriteStagedGraphBytes(
+  graphBytes: Uint8Array,
+  stagedIds: Set<string>,
+) {
+  const graphFields = readRawProtoFields(graphBytes)
+  const replacements = new Map<string, string>()
+  const initializerNames = new Set<string>()
+  const initializerShapes = new Map<string, string>()
+  const nodeRecords: Array<{
+    field: RawProtoField
+    node?: ReturnType<typeof parseNodeBytes>
+  }> = []
+  let nodeIndex = 0
+  let applied = 0
+  const appliedIds: string[] = []
+
+  for (const field of graphFields) {
+    if (field.field === 5 && field.wireType === 2 && field.data) {
+      const tensor = parseTensorInfo(Reader.create(field.data), field.data.length)
+      if (tensor.name) {
+        initializerNames.add(tensor.name)
+        initializerShapes.set(tensor.name, tensor.shape)
+      }
+    }
+  }
+
+  for (const field of graphFields) {
+    if (field.field === 1 && field.wireType === 2 && field.data) {
+      const node = parseNodeBytes(field.data, nodeIndex)
+      nodeIndex += 1
+
+      nodeRecords.push({ field, node })
+    } else {
+      nodeRecords.push({ field })
+    }
+  }
+
+  const producerByOutput = new Map<string, ReturnType<typeof parseNodeBytes>>()
+  const consumersByInput = new Map<string, ReturnType<typeof parseNodeBytes>[]>()
+
+  for (const { node } of nodeRecords) {
+    if (!node) continue
+
+    for (const output of node.outputs) {
+      producerByOutput.set(output, node)
+    }
+
+    for (const input of node.inputs) {
+      consumersByInput.set(input, [...(consumersByInput.get(input) ?? []), node])
+    }
+  }
+
+  const removedNodeIds = new Set<string>()
+  const nodeUpdates = new Map<
+    string,
+    { inputs?: string[]; opType?: string; outputs?: string[] }
+  >()
+
+  for (const { node } of nodeRecords) {
+    if (!node) continue
+
+    if (
+      node.opType === 'Dropout' &&
+      stagedIds.has(node.id) &&
+      node.inputs[0] &&
+      node.outputs[0]
+    ) {
+      replacements.set(node.outputs[0], node.inputs[0])
+      removedNodeIds.add(node.id)
+      applied += 1
+      appliedIds.push(node.id)
+      continue
+    }
+
+    if (node.opType !== 'Add' || !stagedIds.has(node.id)) continue
+
+    const producerInput = node.inputs.find((input) => producerByOutput.has(input))
+    const biasInput = node.inputs.find((input) => initializerNames.has(input))
+    const producer = producerInput ? producerByOutput.get(producerInput) : undefined
+
+    if (
+      !producer ||
+      !biasInput ||
+      !node.outputs.length ||
+      (consumersByInput.get(producer.outputs[0])?.length ?? 0) !== 1
+    ) {
+      continue
+    }
+
+    if (producer.opType === 'Conv' && producer.inputs.length === 2) {
+      const biasShape = parseShapeValues(initializerShapes.get(biasInput))
+
+      if (biasShape.length !== 1) continue
+
+      nodeUpdates.set(producer.id, {
+        inputs: [...producer.inputs, biasInput],
+        outputs: node.outputs,
+      })
+      removedNodeIds.add(node.id)
+      applied += 1
+      appliedIds.push(node.id)
+    } else if (producer.opType === 'MatMul' && producer.inputs.length === 2) {
+      nodeUpdates.set(producer.id, {
+        inputs: [...producer.inputs, biasInput],
+        opType: 'Gemm',
+        outputs: node.outputs,
+      })
+      removedNodeIds.add(node.id)
+      applied += 1
+      appliedIds.push(node.id)
+    }
+  }
+
+  if (!applied) return { applied, appliedIds, bytes: graphBytes }
+
+  const parts = nodeRecords.flatMap(({ field, node }) => {
+    if (!node) return [field.raw]
+    if (removedNodeIds.has(node.id)) return []
+
+    const updates = nodeUpdates.get(node.id)
+    const nextInputs = (updates?.inputs ?? node.inputs).map(
+      (input) => replacements.get(input) ?? input,
+    )
+    const nodeBytes = encodeNodeFields(node.fields, {
+      ...updates,
+      inputs: nextInputs,
+    })
+
+    return [encodeMessageField(1, nodeBytes)]
+  })
+
+  return { applied, appliedIds, bytes: concatBytes(parts) }
+}
+
+function rewriteStagedOnnx(
+  bytes: Uint8Array,
+  stagedIds: Set<string>,
+) {
+  const reader = Reader.create(bytes)
+  const parts: Uint8Array[] = []
+  let patchedGraph = false
+  let applied = 0
+  const appliedIds: string[] = []
+
+  while (reader.pos < reader.len) {
+    const fieldStart = reader.pos
+    const tag = reader.uint32()
+    const field = tag >>> 3
+    const wireType = tag & 7
+
+    if (field === 7 && wireType === 2) {
+      const length = reader.uint32()
+      const graphStart = reader.pos
+      const graphEnd = graphStart + length
+      const graphBytes = reader.buf.subarray(graphStart, graphEnd)
+      const result = rewriteStagedGraphBytes(graphBytes, stagedIds)
+
+      parts.push(encodeMessageField(7, result.bytes))
+      applied += result.applied
+      appliedIds.push(...result.appliedIds)
+      patchedGraph = true
+      reader.pos = graphEnd
+    } else {
+      reader.skipType(wireType)
+      parts.push(reader.buf.subarray(fieldStart, reader.pos))
+    }
+  }
+
+  if (!patchedGraph) {
+    throw new Error('No graph found in ONNX model.')
+  }
+
+  return { applied, appliedIds, bytes: concatBytes(parts) }
 }
 
 function addOutputToOnnxModel(bytes: Uint8Array, tensorName: string) {
@@ -1887,9 +1921,13 @@ async function detectRuntimeDevices() {
         .toLowerCase()
 
       if (descriptor.includes('apple')) {
+        const appleLabel =
+          info?.description || info?.device || info?.architecture || 'Apple M'
         devices.push({
           id: 'apple-m',
-          label: 'Apple M',
+          label: appleLabel.toLowerCase().includes('apple')
+            ? appleLabel
+            : `Apple ${appleLabel}`,
           provider: 'webgpu',
         })
       } else if (descriptor.includes('nvidia')) {
@@ -2066,6 +2104,7 @@ async function measureDeviceRun(
     return {
       totalMs: mean(samples),
       totalStdMs: standardDeviation(samples),
+      samples,
       profileEvents,
       sampleCount: samples.length,
     }
@@ -2118,18 +2157,26 @@ function App() {
     'Using sample.jpeg as the model input.',
   )
   const [featureMapUrl, setFeatureMapUrl] = useState<string | null>(null)
-  const [stagedFusionIds, setStagedFusionIds] = useState<string[]>([])
-  const [optimizerRunState, setOptimizerRunState] =
-    useState<'idle' | 'running' | 'complete' | 'error'>('idle')
-  const [optimizerComparison, setOptimizerComparison] =
-    useState<OptimizerComparison | null>(null)
   const [benchmarkProgress, setBenchmarkProgress] =
     useState<BenchmarkProgress | null>(null)
-  const [optimizerProgress, setOptimizerProgress] =
+  const [stagedRewriteIds, setStagedRewriteIds] = useState<string[]>([])
+  const [rewriteLabState, setRewriteLabState] = useState<RewriteLabState>('idle')
+  const [rewriteLabMessage, setRewriteLabMessage] = useState(
+    'Stage deterministic candidates, then update a model copy.',
+  )
+  const [editedModelBytes, setEditedModelBytes] = useState<Uint8Array | null>(
+    null,
+  )
+  const [rewriteComparison, setRewriteComparison] =
+    useState<RewriteComparison | null>(null)
+  const [rewriteProgress, setRewriteProgress] =
     useState<BenchmarkProgress | null>(null)
-  const [optimizerSteps, setOptimizerSteps] = useState<OptimizerStep[]>([])
+  const [skippedRewriteIds, setSkippedRewriteIds] = useState<string[]>([])
+  const [appliedRewriteIds, setAppliedRewriteIds] = useState<string[]>([])
   const graphSegmentRefs = useRef(new Map<string, HTMLDivElement>())
   const graphStageRef = useRef<HTMLDivElement | null>(null)
+  const featureMapCacheRef = useRef(new Map<string, string>())
+  const inspectionRequestRef = useRef(0)
 
   async function refreshRuntimeDevices() {
     setHardwareState('detecting')
@@ -2185,12 +2232,16 @@ function App() {
       setInspectionState('idle')
       setInspectionMessage('Using sample.jpeg as the model input.')
       setFeatureMapUrl(null)
-      setStagedFusionIds([])
-      setOptimizerRunState('idle')
-      setOptimizerComparison(null)
+      featureMapCacheRef.current.clear()
       setBenchmarkProgress(null)
-      setOptimizerProgress(null)
-      setOptimizerSteps([])
+      setStagedRewriteIds([])
+      setRewriteLabState('idle')
+      setRewriteLabMessage('Stage deterministic candidates, then update a model copy.')
+      setEditedModelBytes(null)
+      setRewriteComparison(null)
+      setRewriteProgress(null)
+      setSkippedRewriteIds([])
+      setAppliedRewriteIds([])
     } catch (error) {
       setGraph(null)
       setModelBytes(null)
@@ -2203,6 +2254,17 @@ function App() {
 
   async function inspectTensor(tensorName: string) {
     if (!graph || !modelBytes || !tensorName) return
+
+    const requestId = inspectionRequestRef.current + 1
+    inspectionRequestRef.current = requestId
+    const cachedUrl = featureMapCacheRef.current.get(tensorName)
+
+    if (cachedUrl) {
+      setFeatureMapUrl(cachedUrl)
+      setInspectionState('complete')
+      setInspectionMessage('')
+      return
+    }
 
     setInspectionState('running')
     setInspectionMessage(`Exposing ${tensorName} and running inspection...`)
@@ -2247,17 +2309,23 @@ function App() {
           throw new Error(`Runtime did not return ${tensorName}.`)
         }
 
-        setFeatureMapUrl(tensorToFeatureMapUrl(tensor))
+        const featureUrl = tensorToFeatureMapUrl(tensor)
+        featureMapCacheRef.current.set(tensorName, featureUrl)
+        if (inspectionRequestRef.current !== requestId) return
+
+        setFeatureMapUrl(featureUrl)
         setInspectionState('complete')
         setInspectionMessage('')
       } finally {
         await session.release()
       }
     } catch (error) {
-      setInspectionState('error')
-      setInspectionMessage(
-        error instanceof Error ? error.message : 'Could not inspect tensor.',
-      )
+      if (inspectionRequestRef.current === requestId) {
+        setInspectionState('error')
+        setInspectionMessage(
+          error instanceof Error ? error.message : 'Could not inspect tensor.',
+        )
+      }
     }
   }
 
@@ -2309,12 +2377,7 @@ function App() {
     setActiveGroup('')
     setDeviceRuns([])
     setRankedTimes([])
-    setStagedFusionIds([])
-    setOptimizerRunState('idle')
-    setOptimizerComparison(null)
     setBenchmarkProgress(null)
-    setOptimizerProgress(null)
-    setOptimizerSteps([])
 
     try {
       const devices = runtimeDevices.length
@@ -2373,6 +2436,7 @@ function App() {
             device,
             totalMs: roundMs(result.totalMs),
             totalStdMs: result.totalStdMs,
+            samples: result.samples,
             profileEvents: result.profileEvents,
             note: actualRows.length
               ? undefined
@@ -2429,132 +2493,98 @@ function App() {
     }
   }
 
-  async function executeOptimizerExperiment() {
-    if (!modelBytes || !stagedFusionIds.length) return
+  async function updateDeterministicGraph() {
+    if (!modelBytes || !stagedRewriteIds.length) return
+
+    setRewriteLabState('updating')
+    setRewriteComparison(null)
+    setEditedModelBytes(null)
+    setSkippedRewriteIds([])
+    setAppliedRewriteIds([])
+    setRewriteLabMessage('Validating staged candidates...')
+
+    await new Promise((resolve) => window.setTimeout(resolve, 0))
+
+    try {
+      const stagedIds = new Set(stagedRewriteIds)
+      const result = rewriteStagedOnnx(modelBytes, stagedIds)
+      const appliedIds = new Set(result.appliedIds)
+      const skippedIds = stagedRewriteIds.filter((id) => !appliedIds.has(id))
+      setSkippedRewriteIds(skippedIds)
+      setAppliedRewriteIds(result.appliedIds)
+
+      if (!result.applied) {
+        setRewriteLabState('error')
+        setRewriteLabMessage(
+          'No byte edits applied. See skipped candidates below.',
+        )
+        return
+      }
+
+      setEditedModelBytes(result.bytes)
+      setRewriteLabState('ready')
+      setRewriteLabMessage(
+        `Updated graph copy: applied ${result.applied} deterministic edit${result.applied === 1 ? '' : 's'}. ${skippedIds.length ? `${skippedIds.length} staged candidate${skippedIds.length === 1 ? '' : 's'} skipped for safety.` : 'Ready to compare.'}`,
+      )
+    } catch (error) {
+      setRewriteLabState('error')
+      setRewriteLabMessage(
+        error instanceof Error ? error.message : 'Could not update graph.',
+      )
+    }
+  }
+
+  async function executeRewriteComparison() {
+    if (!graph || !modelBytes || !editedModelBytes) return
 
     const baselineRun = deviceRuns.find((run) => !run.error && run.totalMs)
-    const queuedItems = graphEditableOpportunityItems.filter((item) =>
-      stagedFusionIds.includes(item.id),
-    )
-
     if (!baselineRun?.totalMs) {
-      setOptimizerRunState('error')
-      setOptimizerComparison({
-        baselineTotalMs: 0,
-        deviceLabel: 'unknown',
-        error: 'Run the baseline model first.',
-        stagedCount: stagedFusionIds.length,
-      })
+      setRewriteLabState('error')
+      setRewriteLabMessage('Run the baseline model before comparing.')
       return
     }
 
-    setOptimizerRunState('running')
-    setOptimizerComparison(null)
-    setOptimizerProgress(null)
-    setOptimizerSteps(
-      queuedItems.map((item) => ({
-        id: item.id,
-        label: `${item.groupLabel ?? 'Graph'} · ${item.label}`,
-        status: 'queued',
-      })),
-    )
+    setRewriteLabState('running')
+    setRewriteComparison(null)
 
     try {
-      let variantBytes: Uint8Array<ArrayBufferLike> = new Uint8Array(modelBytes)
-      let appliedEdits = 0
-
-      for (const item of queuedItems) {
-        setOptimizerSteps((steps) =>
-          steps.map((step) =>
-            step.id === item.id ? { ...step, status: 'editing' } : step,
-          ),
-        )
-        const edit = applyQueuedGraphEdit(variantBytes, item)
-        variantBytes = edit.bytes
-        if (edit.applied) appliedEdits += 1
-        setOptimizerSteps((steps) =>
-          steps.map((step) =>
-            step.id === item.id
-              ? {
-                  ...step,
-                  label: edit.applied ? step.label : `${step.label} · ${edit.message}`,
-                  status: edit.applied ? 'applied' : 'skipped',
-                }
-              : step,
-          ),
-        )
-        await new Promise((resolve) => window.setTimeout(resolve, 0))
-      }
-
-      if (!appliedEdits) {
-        throw new Error('No graph edits were applied.')
-      }
-
-      setOptimizerSteps((steps) => [
-        ...steps,
-        {
-          id: 'session',
-          label: 'Create session from edited ONNX graph',
-          status: 'running',
-        },
-      ])
       const sampleImage = await loadSampleImage()
-      setOptimizerProgress({
+      setRewriteProgress({
         current: 0,
-        label: `${baselineRun.device.label} optimized benchmark`,
+        label: `${baselineRun.device.label} updated graph`,
         total: MEASURED_RUNS,
       })
       const result = await measureDeviceRun(
-        variantBytes,
+        editedModelBytes,
         baselineRun.device,
         sampleImage,
         {},
-        (current, total) => {
-          setOptimizerProgress({
+        (current, total) =>
+          setRewriteProgress({
             current,
-            label: `${baselineRun.device.label} optimized benchmark`,
+            label: `${baselineRun.device.label} updated graph`,
             total,
-          })
-          if (current === 1) {
-            setOptimizerSteps((steps) =>
-              steps.map((step) =>
-                step.id === 'session'
-                  ? { ...step, status: 'complete' }
-                  : step,
-              ),
-            )
-          }
-        },
+          }),
       )
 
-      setOptimizerComparison({
-        baselineTotalMs: baselineRun.totalMs,
+      setRewriteComparison({
+        baselineMs: baselineRun.totalMs,
+        baselineP95Ms: percentile(baselineRun.samples ?? [], 95),
+        baselineStdMs: baselineRun.totalStdMs ?? 0,
         deviceLabel: baselineRun.device.label,
-        stagedCount: stagedFusionIds.length,
-        variantTotalMs: roundMs(result.totalMs),
+        variantMs: roundMs(result.totalMs),
+        variantP95Ms: percentile(result.samples, 95),
+        variantStdMs: result.totalStdMs,
       })
-      setOptimizerProgress(null)
-      setOptimizerSteps((steps) =>
-        steps.map((step) => ({ ...step, status: 'complete' })),
-      )
-      setOptimizerRunState('complete')
+      setRewriteProgress(null)
+      setRewriteLabState('ready')
+      setRewriteLabMessage('Updated graph benchmark complete.')
     } catch (error) {
-      setOptimizerProgress(null)
-      setOptimizerSteps((steps) =>
-        steps.map((step) =>
-          step.status === 'running' || step.status === 'editing'
-            ? { ...step, status: 'error' }
-            : step,
-        ),
+      setRewriteProgress(null)
+      setRewriteLabState('error')
+      setRewriteLabMessage(
+        error instanceof Error ? error.message : 'Could not compare updated graph.',
       )
-      setOptimizerComparison({
-        baselineTotalMs: baselineRun.totalMs,
-        deviceLabel: baselineRun.device.label,
-        error:
-          error instanceof Error ? error.message : 'Optimizer experiment failed.',
-        stagedCount: stagedFusionIds.length,
-      })
-      setOptimizerRunState('error')
     }
   }
 
@@ -2586,7 +2616,7 @@ function App() {
     context.drawImage(image, 0, 0)
     URL.revokeObjectURL(url)
 
-    const safeName = graph.modelName.replace(/\.onnx$/i, '').replace(/\W+/g, '-')
+    const safeName = safeModelBaseName(graph.modelName)
     const link = document.createElement('a')
     link.download = `${safeName || 'model-graph'}-graph.png`
     document.body.appendChild(link)
@@ -2603,6 +2633,25 @@ function App() {
       link.remove()
       URL.revokeObjectURL(pngUrl)
     }, 'image/png')
+  }
+
+  function exportUpdatedOnnx() {
+    if (!editedModelBytes) return
+
+    const safeName = safeModelBaseName(graph?.modelName)
+    const bytes = editedModelBytes.slice()
+    const blob = new Blob([bytes.buffer], {
+      type: 'application/octet-stream',
+    })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+
+    link.href = url
+    link.download = `${safeName || 'model'}-autopsy.onnx`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    URL.revokeObjectURL(url)
   }
 
   const selectedGroup = useMemo(
@@ -2623,6 +2672,16 @@ function App() {
   const modelStats = graph
     ? groupStats(graph, null)
     : { graphConstants: 0, parameters: 0, flops: 0, inputBytes: 0, outputBytes: 0 }
+  const editedGraph = useMemo(
+    () =>
+      editedModelBytes && graph
+        ? parseOnnxModel(editedModelBytes, `${graph.modelName} edited`)
+        : null,
+    [editedModelBytes, graph],
+  )
+  const editedModelStats = editedGraph
+    ? groupStats(editedGraph, null)
+    : null
   const analysisDeviceRun = deviceRuns.find((run) => !run.error)
   const analysisRows =
     graph && analysisDeviceRun
@@ -2765,50 +2824,16 @@ function App() {
         ([deviceId]) => selectedTimeRow?.reported?.[deviceId] !== false,
       )
     : []
-  const fusionDeviceRun = deviceRuns.find((run) => !run.error)
-  const graphFusionExecutionItems = useMemo(
-    () =>
-      graph && fusionDeviceRun
-        ? buildGraphFusionExecutionItems(
-            graph,
-            fusionDeviceRun.profileEvents ?? [],
-          )
-        : [],
-    [graph, fusionDeviceRun],
+  const rewriteOpportunities = useMemo(
+    () => (graph ? buildExactRewriteOpportunities(graph) : []),
+    [graph],
   )
-  const graphFusionOpportunityItems = graphFusionExecutionItems.filter(
-    (item) => item.status === 'opportunity',
+  const editableRewriteOpportunities = rewriteOpportunities.filter(
+    (item) => item.editable,
   )
-  const graphEditableOpportunityItems = graphFusionOpportunityItems.filter(
-    isGraphEditableFusionItem,
+  const stagedRewriteItems = rewriteOpportunities.filter((item) =>
+    stagedRewriteIds.includes(item.id),
   )
-  const graphFusionFusedCount = graphFusionExecutionItems.filter(
-    (item) => item.status === 'fused',
-  ).length
-  const stagedFusionItems = graphEditableOpportunityItems.filter((item) =>
-    stagedFusionIds.includes(item.id),
-  )
-  const fusionExecutionItems = useMemo(
-    () =>
-      selectedGroup
-        ? buildFusionExecutionItems(
-            selectedGroup.nodes,
-            fusionDeviceRun?.profileEvents ?? [],
-            selectedGroupLabel ?? undefined,
-          )
-        : [],
-    [fusionDeviceRun, selectedGroup, selectedGroupLabel],
-  )
-  const fusionRuntimeKernelCount = fusionExecutionItems.reduce(
-    (total, item) => total + (item.status === 'fused' ? 1 : item.paths.length),
-    0,
-  )
-  const fusionFusedOpsCount = selectedGroup
-    ? Math.max(0, selectedGroup.nodes.length - fusionRuntimeKernelCount)
-    : 0
-  const fusionOpportunityCount = fusionExecutionItems.filter(
-    (item) => item.status === 'opportunity',
-  ).length
   const detailTitle =
     selectedNode && selectedGroupLabel === null
       ? nodeMainLayerName(selectedNode)
@@ -2817,34 +2842,710 @@ function App() {
     ? selectedGroupLabel ?? nodeMainLayerName(selectedGroup.nodes[0])
     : graph?.inputs[0] ?? 'sample.jpeg'
   const hasExecutionResults = deviceRuns.length > 0
+  void formatSignedBytes
+  void familyDisplayName
+  void familyContext
+  void formatThroughput
+  void diagnosisSignalClass
+  void impactLabel
+  void status
+  void inspectionState
+  void primaryFindingTwentyPercentSaveMs
+  void primaryFindingTwentyPercentSaveShare
+  void primaryFindingRoiRows
+  void lowValueTarget
+  void suspiciousOperator
+  void hotspotShare
+  void dominantFamilyShare
+  void costRuntimeRows
+  void smallOpCounts
+  void smallOpTimeMs
+  void dataMovementTimeMs
+  void dataMovementBytes
+  void preprocessShare
+  void runtimeOverheadRow
+  void instabilityPercent
+  void stagedRewriteItems
 
+  return (
+    <main className="shell mockup-wired">
+      <header className="topbar">
+        <div className="brand">
+          <div className="pixel" aria-hidden="true" />
+          <div>
+            <strong>AI AUTOPSY</strong>
+            <span>model graph · profile · lab</span>
+          </div>
+        </div>
+
+        <div className="model-status">
+          <strong>{graph?.modelName ?? 'No model loaded'}</strong>
+          <span>
+            {graph
+              ? deviceMessage || 'Hardware detection pending'
+              : 'Drop an ONNX model to begin'}
+          </span>
+        </div>
+
+        <div className="top-actions">
+          <label className="button">
+            {graph ? 'Change Model' : 'Drop Model'}
+            <input
+              type="file"
+              accept=".onnx"
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                if (file) void loadModel(file)
+              }}
+            />
+          </label>
+          <button
+            className="button primary"
+            type="button"
+            disabled={
+              !graph ||
+              runState === 'detecting' ||
+              runState === 'running' ||
+              hardwareState === 'detecting'
+            }
+            onClick={executeModel}
+          >
+            {runState === 'running' ? 'Running' : 'Execute'}
+          </button>
+        </div>
+      </header>
+
+      <section className="workspace" aria-label="Main workspace">
+        <div className="stage-grid">
+          <section className="panel" aria-label="Model graph">
+            <div className="panel-head">
+              <div>
+                <span className="eyebrow">Model Graph</span>
+                <h2>Execution graph</h2>
+              </div>
+              <div className="toolbar">
+                <span className="badge">{graph?.nodes.length ?? 0} ops</span>
+                <span className="badge editable">
+                  {editableRewriteOpportunities.length} editable
+                </span>
+                <button
+                  className="button"
+                  type="button"
+                  disabled={!graph}
+                  onClick={exportGraphPng}
+                >
+                  Export PNG
+                </button>
+              </div>
+            </div>
+
+            <div className="stat-strip">
+              <div className="stat">
+                <span>Inputs</span>
+                <strong>{graph?.inputs.length ?? 0}</strong>
+              </div>
+              <div className="stat">
+                <span>Outputs</span>
+                <strong>{graph?.outputs.length ?? 0}</strong>
+              </div>
+              <div className="stat">
+                <span>Parameters</span>
+                <strong>{graph ? formatInteger(modelStats.parameters) : '-'}</strong>
+              </div>
+              <div className="stat">
+                <span>Compute</span>
+                <strong>{graph ? formatFlops(modelStats.flops) : '-'}</strong>
+              </div>
+            </div>
+
+            <div className="graph-canvas">
+              {graph ? (
+                <div
+                  className="graph-flow"
+                  style={{
+                    gridTemplateColumns: `150px repeat(${graph.nodes.length}, minmax(90px, 1fr)) 150px`,
+                  }}
+                >
+                  <div className="endpoint">
+                    <strong>Input</strong>
+                    <span>{graph.inputs[0] ?? 'input'}</span>
+                  </div>
+                  {graph.nodes.map((node) => {
+                    const isSelected = selectedNode?.id === node.id
+                    const isChanged =
+                      node.opType === 'Dropout' ||
+                      (editedGraph &&
+                        editedGraph.nodes.some(
+                          (editedNode) =>
+                            editedNode.opType === 'Gemm' &&
+                            editedNode.name === node.name,
+                        ))
+
+                    return (
+                      <button
+                        className={`graph-op ${isSelected ? 'selected' : ''} ${
+                          isChanged ? 'changed' : ''
+                        }`}
+                        key={node.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedGroupLabel(null)
+                          setSelectedNode(node)
+                          const outputName = node.outputs[node.outputs.length - 1]
+                          if (outputName) void inspectTensor(outputName)
+                        }}
+                      >
+                        <strong>{node.opType}</strong>
+                        <span>{node.name}</span>
+                      </button>
+                    )
+                  })}
+                  <div className="endpoint">
+                    <strong>Output</strong>
+                    <span>{graph.outputs[0] ?? 'output'}</span>
+                  </div>
+                </div>
+              ) : (
+                <div className="result-placeholder">
+                  <div>
+                    <strong>Drop an ONNX model.</strong>
+                    <p className="muted">{message}</p>
+                  </div>
+                </div>
+              )}
+            </div>
+          </section>
+
+          <aside className="panel execution-card" aria-label="Execution">
+            <div className="panel-head panel-head-compact">
+              <div>
+                <span className="eyebrow">Runtime</span>
+                <h3>{runtimeDevices[0]?.label ?? 'Detecting'}</h3>
+              </div>
+              <span className={`badge ${runtimeDevices.length ? 'editable' : ''}`}>
+                {runtimeDevices.length ? 'found' : hardwareState}
+              </span>
+            </div>
+            <button
+              className="button primary"
+              type="button"
+              disabled={
+                !graph ||
+                runState === 'detecting' ||
+                runState === 'running' ||
+                hardwareState === 'detecting'
+              }
+              onClick={executeModel}
+            >
+              Execute {MEASURED_RUNS} runs
+            </button>
+            <div className="progress">
+              <i
+                style={{
+                  width: benchmarkProgress
+                    ? `${Math.min(
+                        100,
+                        (benchmarkProgress.current / benchmarkProgress.total) * 100,
+                      )}%`
+                    : hasExecutionResults
+                      ? '100%'
+                      : '0%',
+                }}
+              />
+            </div>
+            <div className="stat">
+              <span>Status</span>
+              <strong>
+                {benchmarkProgress
+                  ? `${benchmarkProgress.current} / ${benchmarkProgress.total}`
+                  : runState === 'complete'
+                    ? 'Complete'
+                    : runState === 'error'
+                      ? 'Error'
+                      : graph
+                        ? 'Ready'
+                        : 'Waiting'}
+              </strong>
+            </div>
+            <p className="muted">
+              {activeGroup ||
+                deviceMessage ||
+                'The progress bar stays here during baseline execution.'}
+            </p>
+          </aside>
+        </div>
+
+        {hasExecutionResults ? (
+          <div className="profile-grid">
+            <section className="panel">
+              <div className="panel-head">
+                <div>
+                  <span className="eyebrow">Profile</span>
+                  <h2>Runtime Gantt</h2>
+                </div>
+                <span className="badge">
+                  {analysisDeviceRun
+                    ? `${analysisDeviceRun.device.label} · ${analysisTotalMs.toFixed(1)} ms`
+                    : 'Profiler'}
+                </span>
+              </div>
+              <div className="runtime-list">
+                {(() => {
+                  const run = deviceRuns.find((item) => !item.error)
+                  if (!run) return <p className="muted">No successful runtime profile.</p>
+
+                  const rows = rankedTimes.filter(
+                    (row) =>
+                      row.times[run.device.id] !== undefined ||
+                      row.reported?.[run.device.id] === false,
+                  )
+                  const maxMs = Math.max(
+                    0.001,
+                    ...rows.map((row) => row.times[run.device.id] ?? 0),
+                  )
+
+                  return rows.map((row) => {
+                    const durationMs = row.times[run.device.id] ?? 0
+                    const isSelected = selectedGroupLabel === row.label
+                    const isHot = durationMs / maxMs > 0.6
+                    const isReported = row.reported?.[run.device.id] !== false
+
+                    return (
+                      <button
+                        className={`runtime-row ${isSelected ? 'selected' : ''}`}
+                        key={row.label}
+                        type="button"
+                        disabled={row.selectable === false}
+                        onClick={() => {
+                          if (row.selectable !== false) selectGroup(row.label)
+                        }}
+                      >
+                        <span>{row.label}</span>
+                        <div className="track">
+                          <i
+                            className={`bar ${isHot ? 'hot' : ''}`}
+                            style={{
+                              width: `${Math.max(2, (durationMs / maxMs) * 100)}%`,
+                            }}
+                          />
+                        </div>
+                        <em>
+                          {isReported
+                            ? `${durationMs.toFixed(1)} ms`
+                            : row.status?.[run.device.id] ?? 'fused'}
+                        </em>
+                      </button>
+                    )
+                  })
+                })()}
+              </div>
+            </section>
+
+            <aside className="panel finding-card">
+              <span className="eyebrow">Selected operator</span>
+              <div className="feature-preview">
+                <img
+                  src={featureMapUrl ?? '/sample.jpeg'}
+                  alt={featureMapUrl ? `${detailTitle} feature map` : 'Sample input'}
+                />
+              </div>
+              <div className="hero-number">
+                {selectedReportedTimes[0]
+                  ? `${selectedReportedTimes[0][1].toFixed(1)} ms`
+                  : selectedTimeRow
+                    ? 'fused'
+                    : '--'}
+              </div>
+              <strong>{detailTitle}</strong>
+              {inspectionMessage ? <p className="muted">{inspectionMessage}</p> : null}
+              <table className="mini-table">
+                <tbody>
+                  <tr>
+                    <th>Layer</th>
+                    <td>{detailLayerName}</td>
+                  </tr>
+                  <tr>
+                    <th>Input</th>
+                    <td>{selectedTensorInfo.inputs[0]?.shape ?? '-'}</td>
+                  </tr>
+                  <tr>
+                    <th>Output</th>
+                    <td>{selectedTensorInfo.outputs[0]?.shape ?? '-'}</td>
+                  </tr>
+                  <tr>
+                    <th>Compute</th>
+                    <td>{formatFlops(selectedStats.flops)}</td>
+                  </tr>
+                  <tr>
+                    <th>Source</th>
+                    <td>{selectedReportedTimes.length ? 'ORT Profiler' : 'ONNX Graph'}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </aside>
+          </div>
+        ) : null}
+      </section>
+
+      {hasExecutionResults ? (
+        <button
+          className="button lab lab-entry"
+          type="button"
+          onClick={() =>
+            document
+              .querySelector('[aria-label="Lab workspace"]')
+              ?.scrollIntoView({ behavior: 'smooth' })
+          }
+        >
+          Take me to Lab
+        </button>
+      ) : null}
+
+      {hasExecutionResults ? (
+        <section className="workspace lab-page" aria-label="Lab workspace">
+          <section className="panel lab-shell">
+            <div className="lab-title">
+              <div>
+                <span className="eyebrow">Graph Lab</span>
+                <h2>Deterministic rewrite workbench</h2>
+              </div>
+              <div className="lab-actions">
+                <button
+                  className="button lab"
+                  type="button"
+                  disabled={
+                    !editableRewriteOpportunities.length ||
+                    rewriteLabState === 'updating' ||
+                    rewriteLabState === 'running'
+                  }
+                  onClick={() => {
+                    const allIds = editableRewriteOpportunities.map((item) => item.id)
+                    const allStaged = allIds.every((id) =>
+                      stagedRewriteIds.includes(id),
+                    )
+
+                    setStagedRewriteIds(allStaged ? [] : allIds)
+                    setEditedModelBytes(null)
+                    setRewriteComparison(null)
+                    setSkippedRewriteIds([])
+                    setAppliedRewriteIds([])
+                    setRewriteLabState('idle')
+                    setRewriteLabMessage(
+                      allStaged ? 'No candidates staged.' : 'All editable candidates staged.',
+                    )
+                  }}
+                >
+                  {editableRewriteOpportunities.length &&
+                  editableRewriteOpportunities.every((item) =>
+                    stagedRewriteIds.includes(item.id),
+                  )
+                    ? 'Clear'
+                    : 'Stage All'}
+                </button>
+                <button
+                  className="button lab"
+                  type="button"
+                  disabled={
+                    !stagedRewriteIds.length ||
+                    rewriteLabState === 'updating' ||
+                    rewriteLabState === 'running'
+                  }
+                  onClick={updateDeterministicGraph}
+                >
+                  {rewriteLabState === 'updating' ? 'Updating' : 'Update Graph'}
+                </button>
+                <button
+                  className="button lab"
+                  type="button"
+                  disabled={!editedModelBytes || rewriteLabState === 'running'}
+                  onClick={executeRewriteComparison}
+                >
+                  {rewriteLabState === 'running' ? 'Running' : 'Execute & Compare'}
+                </button>
+                <button
+                  className="button"
+                  type="button"
+                  disabled={!editedModelBytes || rewriteLabState === 'running'}
+                  onClick={exportUpdatedOnnx}
+                >
+                  Export ONNX
+                </button>
+              </div>
+            </div>
+
+            <div className="lab-layout">
+              <section className="panel lab-inner-panel">
+                <div className="panel-head">
+                  <div>
+                    <span className="eyebrow">Candidates</span>
+                    <h3>Editable rewrites</h3>
+                  </div>
+                  <span className="badge editable">
+                    {editableRewriteOpportunities.length} editable
+                  </span>
+                </div>
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Rewrite</th>
+                      <th>Path</th>
+                      <th>Status</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rewriteOpportunities.length ? (
+                      rewriteOpportunities.map((item) => {
+                        const isStaged = stagedRewriteIds.includes(item.id)
+                        const isSkipped = skippedRewriteIds.includes(item.id)
+
+                        return (
+                          <tr key={item.id}>
+                            <td>{item.title}</td>
+                            <td>{item.detail}</td>
+                            <td>
+                              <span
+                                className={`badge ${
+                                  item.editable ? 'editable' : 'locked'
+                                }`}
+                              >
+                                {isSkipped
+                                  ? 'skipped'
+                                  : item.editable
+                                    ? 'editable'
+                                    : item.reason ?? 'locked'}
+                              </span>
+                            </td>
+                            <td>
+                              <button
+                                className={item.editable ? 'button lab' : 'button'}
+                                type="button"
+                                disabled={
+                                  !item.editable ||
+                                  rewriteLabState === 'updating' ||
+                                  rewriteLabState === 'running'
+                                }
+                                onClick={() => {
+                                  setStagedRewriteIds((ids) =>
+                                    ids.includes(item.id)
+                                      ? ids.filter((id) => id !== item.id)
+                                      : [...ids, item.id],
+                                  )
+                                  setEditedModelBytes(null)
+                                  setRewriteComparison(null)
+                                  setSkippedRewriteIds([])
+                                  setAppliedRewriteIds([])
+                                  setRewriteLabState('idle')
+                                  setRewriteLabMessage('Candidate staging updated.')
+                                }}
+                              >
+                                {!item.editable
+                                  ? 'Locked'
+                                  : isStaged
+                                    ? 'Staged'
+                                    : 'Stage'}
+                              </button>
+                            </td>
+                          </tr>
+                        )
+                      })
+                    ) : (
+                      <tr>
+                        <td colSpan={4}>No deterministic candidates found.</td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </section>
+
+              <section className="updated-graph">
+                <div className="panel updated-canvas">
+                  <div className="panel-head panel-head-compact">
+                    <div>
+                      <span className="eyebrow">Updated Graph Preview</span>
+                      <h3>Changed ops highlighted</h3>
+                    </div>
+                    <span className="badge editable">
+                      {editedGraph ? `${appliedRewriteIds.length} applied` : 'ready after update'}
+                    </span>
+                  </div>
+                  <div className="updated-flow">
+                    {(editedGraph?.nodes ?? graph?.nodes ?? []).slice(0, 30).map((node) => {
+                      const changed =
+                        node.opType === 'Gemm' || appliedRewriteIds.includes(node.id)
+
+                      return (
+                        <div
+                          className={`graph-op ${changed ? 'changed' : ''}`}
+                          key={node.id}
+                        >
+                          <strong>{node.opType}</strong>
+                          <span>{node.name}</span>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                {rewriteProgress ? (
+                  <div className="result-placeholder">
+                    <div>
+                      <strong>{rewriteProgress.label}</strong>
+                      <p className="muted">
+                        {rewriteProgress.current} / {rewriteProgress.total}
+                      </p>
+                      <div className="progress">
+                        <i
+                          style={{
+                            width: `${Math.min(
+                              100,
+                              (rewriteProgress.current / rewriteProgress.total) * 100,
+                            )}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ) : rewriteComparison ? (
+                  <div className="deterministic-comparison">
+                    {(() => {
+                      const deltaMs =
+                        rewriteComparison.baselineMs - rewriteComparison.variantMs
+                      const improvementPercent =
+                        (deltaMs / rewriteComparison.baselineMs) * 100
+                      const p95DeltaMs =
+                        rewriteComparison.baselineP95Ms -
+                        rewriteComparison.variantP95Ms
+                      const baselineThroughput = 1000 / rewriteComparison.baselineMs
+                      const variantThroughput = 1000 / rewriteComparison.variantMs
+                      const throughputDeltaPercent =
+                        ((variantThroughput - baselineThroughput) /
+                          baselineThroughput) *
+                        100
+                      const statDelta = (
+                        key: keyof NonNullable<typeof editedModelStats>,
+                      ) => (editedModelStats ? editedModelStats[key] - modelStats[key] : 0)
+
+                      return (
+                        <>
+                          <div className="comparison-head">
+                            <span>EXPERIMENT RESULT</span>
+                            <strong>{rewriteComparison.deviceLabel}</strong>
+                          </div>
+                          <div className="comparison-total">
+                            <strong>
+                              {rewriteComparison.baselineMs.toFixed(1)} ms →{' '}
+                              {rewriteComparison.variantMs.toFixed(1)} ms
+                            </strong>
+                            <span>{formatPercent(improvementPercent)}</span>
+                          </div>
+                          <div className="comparison-breakdown">
+                            <section>
+                              <h4>Latency Math</h4>
+                              <dl>
+                                <div>
+                                  <dt>Per inference</dt>
+                                  <dd>{deltaMs.toFixed(2)} ms saved</dd>
+                                </div>
+                                <div>
+                                  <dt>At 1,000 inferences</dt>
+                                  <dd>{(deltaMs * 1000).toFixed(0)} ms saved</dd>
+                                </div>
+                                <div>
+                                  <dt>Throughput</dt>
+                                  <dd>
+                                    {baselineThroughput.toFixed(1)} →{' '}
+                                    {variantThroughput.toFixed(1)} infer/sec (
+                                    {formatPercent(throughputDeltaPercent)})
+                                  </dd>
+                                </div>
+                              </dl>
+                            </section>
+                            <section>
+                              <h4>P95 / Noise</h4>
+                              <dl>
+                                <div>
+                                  <dt>P95 latency</dt>
+                                  <dd>
+                                    {rewriteComparison.baselineP95Ms.toFixed(2)} →{' '}
+                                    {rewriteComparison.variantP95Ms.toFixed(2)} ms
+                                  </dd>
+                                </div>
+                                <div>
+                                  <dt>P95 delta</dt>
+                                  <dd>{p95DeltaMs.toFixed(2)} ms</dd>
+                                </div>
+                              </dl>
+                            </section>
+                            <section>
+                              <h4>Graph Delta</h4>
+                              <dl>
+                                <div>
+                                  <dt>FLOPs</dt>
+                                  <dd>{formatSignedFlops(statDelta('flops'))}</dd>
+                                </div>
+                                <div>
+                                  <dt>Parameters</dt>
+                                  <dd>{formatSignedInteger(statDelta('parameters'))}</dd>
+                                </div>
+                              </dl>
+                            </section>
+                          </div>
+                        </>
+                      )
+                    })()}
+                  </div>
+                ) : (
+                  <div className="result-placeholder">
+                    <div>
+                      <strong>Experiment result appears here after Execute & Compare.</strong>
+                      <p className="muted">{rewriteLabMessage}</p>
+                    </div>
+                  </div>
+                )}
+              </section>
+            </div>
+          </section>
+        </section>
+      ) : null}
+    </main>
+  )
+
+  /*
   return (
     <main className="app-shell">
       <section className="workspace" aria-label="AI Autopsy workspace">
-        <header className="masthead">
-          <p className="eyebrow">AI AUTOPSY</p>
-        </header>
+        <div className="model-topbar">
+          <header className="masthead">
+            <p className="eyebrow">AI AUTOPSY</p>
+          </header>
 
-        <label className={`drop-zone ${graph ? 'drop-zone-loaded' : ''}`}>
-          <span>{graph ? 'Model loaded' : 'Drop an ONNX model'}</span>
-          <strong>{graph?.modelName || '.onnx'}</strong>
-          <input
-            type="file"
-            accept=".onnx"
-            onChange={(event) => {
-              const file = event.target.files?.[0]
-              if (file) void loadModel(file)
-            }}
-          />
-        </label>
+          <label className={`drop-zone ${graph ? 'drop-zone-loaded' : ''}`}>
+            <span>{graph ? 'Model loaded' : 'Drop an ONNX model'}</span>
+            <strong>{graph?.modelName || '.onnx'}</strong>
+            <input
+              type="file"
+              accept=".onnx"
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                if (file) void loadModel(file)
+              }}
+            />
+          </label>
+        </div>
 
         {graph ? (
         <div className="workbench">
           <aside className="graph-panel" aria-label="Model graph">
         <div className="graph-toolbar">
-          <h2 className="graph-title">Model Graph</h2>
+          <div>
+            <span className="section-label">Model Graph</span>
+            <h2 className="graph-title">Execution graph</h2>
+          </div>
           {graph ? (
             <div className="graph-actions">
+              <span>{graph.nodes.length} ops</span>
+              <span>{editableRewriteOpportunities.length} editable</span>
               <button
                 className="export-button"
                 type="button"
@@ -2854,6 +3555,25 @@ function App() {
               </button>
             </div>
           ) : null}
+        </div>
+
+        <div className="graph-stat-strip">
+          <div>
+            <span>Inputs</span>
+            <strong>{graph.inputs.length || 1}</strong>
+          </div>
+          <div>
+            <span>Outputs</span>
+            <strong>{graph.outputs.length || 1}</strong>
+          </div>
+          <div>
+            <span>Parameters</span>
+            <strong>{formatInteger(modelStats.parameters)}</strong>
+          </div>
+          <div>
+            <span>Compute</span>
+            <strong>{formatFlops(modelStats.flops)}</strong>
+          </div>
         </div>
 
         <div
@@ -3104,9 +3824,21 @@ function App() {
                 </div>
               </div>
             ) : null}
+            </section>
 
             {rankedTimes.length ? (
-              <div className="timing-rank">
+              <section className="timing-rank panel" aria-label="Runtime Gantt">
+                <div className="panel-head">
+                  <div>
+                    <span className="section-label">Profile</span>
+                    <h2 className="graph-title">Runtime Gantt</h2>
+                  </div>
+                  {analysisDeviceRun ? (
+                    <span className="profile-badge">
+                      {analysisDeviceRun.device.label} · {analysisTotalMs.toFixed(1)} ms
+                    </span>
+                  ) : null}
+                </div>
                 {deviceRuns
                   .filter((run) => !run.error)
                   .map((run) => (
@@ -3202,7 +3934,7 @@ function App() {
                       })()}
                     </div>
                   ))}
-              </div>
+              </section>
             ) : null}
 
             {analysisDeviceRun && analysisRows.length ? (
@@ -3453,7 +4185,7 @@ function App() {
                       )}{' '}
                       of inference
                     </p>
-                    <p>Potential investigation: operator/kernel fusion.</p>
+                    <p>Potential investigation: reduce tiny-op overhead.</p>
                   </article>
 
                   <article className="diagnosis-card diagnosis-card-tax">
@@ -3550,7 +4282,6 @@ function App() {
                 </div>
               </section>
             ) : null}
-            </section>
 
             {hasExecutionResults ? (
             <div className="detail-column">
@@ -3709,157 +4440,166 @@ function App() {
               </div>
             </aside>
 
-          {selectedGroup ? (
-            <section className="fusion-report" aria-label="Execution and fusion">
-              <div className="fusion-report-header">
-                <span>Execution & Fusion</span>
-                <strong>{detailTitle}</strong>
+          {hasExecutionResults ? (
+            <section className="rewrite-lab" aria-label="Exact graph rewrites">
+              <div className="rewrite-lab-header">
+                <span>Deterministic Rewrite Check</span>
+                <strong>
+                  {rewriteOpportunities.length
+                    ? `${rewriteOpportunities.length} rewrite candidate${rewriteOpportunities.length === 1 ? '' : 's'}`
+                    : 'No rewrite candidates found'}
+                </strong>
               </div>
 
-              <div className="fusion-summary">
-                <div>
-                  <strong>{selectedGroup.nodes.length}</strong>
-                  <span>graph ops</span>
+              {rewriteOpportunities.length ? (
+                <div className="rewrite-list">
+                  {rewriteOpportunities.map((item) => (
+                    <article key={item.id}>
+                      <div>
+                        <strong>{item.title}</strong>
+                        <span>{item.detail}</span>
+                      </div>
+                      <em>{item.impact}</em>
+                    </article>
+                  ))}
                 </div>
-                <div>
-                  <strong>{fusionRuntimeKernelCount}</strong>
-                  <span>runtime kernels</span>
-                </div>
-                <div>
-                  <strong>{fusionFusedOpsCount}</strong>
-                  <span>fused ops</span>
-                </div>
-                <div>
-                  <strong>{fusionOpportunityCount}</strong>
-                  <span>opportunities</span>
-                </div>
-              </div>
-
-              <div className="fusion-list">
-                {fusionExecutionItems.map((item) => (
-                  <article
-                    className={`fusion-item fusion-item-${item.status}`}
-                    key={item.id}
-                  >
-                    <div className="fusion-item-topline">
-                      <strong>{item.label}</strong>
-                      <span>
-                        {item.status === 'fused'
-                          ? 'FUSED'
-                          : item.status === 'opportunity'
-                            ? 'OPPORTUNITY'
-                            : 'SEPARATE'}
-                      </span>
-                    </div>
-                    <p>{item.paths.join(' + ')}</p>
-                    {item.status === 'opportunity' && item.debugTimes ? (
-                      <code>{item.debugTimes}</code>
-                    ) : null}
-                  </article>
-                ))}
-              </div>
+              ) : (
+                <p>Current graph has no obvious no-op or foldable patterns.</p>
+              )}
             </section>
           ) : null}
+            </div>
+            ) : null}
+          </div>
 
-          {graphEditableOpportunityItems.length ? (
-            <section className="optimizer-lab" aria-label="Graph optimizer lab">
-              <div className="optimizer-lab-header">
+          {hasExecutionResults ? (
+            <section className="deterministic-lab" aria-label="Deterministic rewrite lab">
+              <div className="deterministic-lab-header">
                 <div>
-                  <span>Graph Optimizer Lab</span>
-                  <strong>Whole-graph fusion opportunities</strong>
+                  <span>GRAPH LAB</span>
+                  <strong>Deterministic rewrite experiment</strong>
                 </div>
-                <div className="optimizer-lab-actions">
+                <div className="deterministic-lab-actions">
                   <button
                     type="button"
+                    disabled={!editableRewriteOpportunities.length || rewriteLabState === 'updating' || rewriteLabState === 'running'}
                     onClick={() => {
-                      const allIds = graphEditableOpportunityItems.map(
-                        (item) => item.id,
-                      )
+                      const allIds = editableRewriteOpportunities.map((item) => item.id)
                       const allStaged = allIds.every((id) =>
-                        stagedFusionIds.includes(id),
+                        stagedRewriteIds.includes(id),
                       )
 
-                      setStagedFusionIds(allStaged ? [] : allIds)
-                      setOptimizerRunState('idle')
-                      setOptimizerComparison(null)
+                      setStagedRewriteIds(allStaged ? [] : allIds)
+                      setEditedModelBytes(null)
+                      setRewriteComparison(null)
+                      setSkippedRewriteIds([])
+                      setAppliedRewriteIds([])
+                      setRewriteLabState('idle')
+                      setRewriteLabMessage(
+                        allStaged
+                          ? 'No candidates staged.'
+                          : 'All editable candidates staged.',
+                      )
                     }}
-                    disabled={optimizerRunState === 'running'}
                   >
-                    {graphEditableOpportunityItems.length > 0 &&
-                    graphEditableOpportunityItems.every((item) =>
-                      stagedFusionIds.includes(item.id),
+                    {editableRewriteOpportunities.length &&
+                    editableRewriteOpportunities.every((item) =>
+                      stagedRewriteIds.includes(item.id),
                     )
                       ? 'Clear'
-                      : 'Queue All'}
+                      : 'Stage All'}
                   </button>
                   <button
                     type="button"
-                    onClick={executeOptimizerExperiment}
-                    disabled={
-                      !stagedFusionIds.length ||
-                      optimizerRunState === 'running'
-                    }
+                    disabled={!stagedRewriteIds.length || rewriteLabState === 'updating' || rewriteLabState === 'running'}
+                    onClick={updateDeterministicGraph}
                   >
-                    {optimizerRunState === 'running'
-                      ? 'Running'
-                      : 'Execute & Compare'}
+                    {rewriteLabState === 'updating' ? 'Updating' : 'Update Graph'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!editedModelBytes || rewriteLabState === 'running'}
+                    onClick={executeRewriteComparison}
+                  >
+                    {rewriteLabState === 'running' ? 'Running' : 'Execute & Compare'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!editedModelBytes || rewriteLabState === 'running'}
+                    onClick={exportUpdatedOnnx}
+                  >
+                    Export ONNX
                   </button>
                 </div>
               </div>
 
-              <div className="optimizer-lab-summary">
+              <div className="deterministic-lab-summary">
                 <div>
-                  <strong>{graphEditableOpportunityItems.length}</strong>
-                  <span>graph edits</span>
+                  <strong>{rewriteOpportunities.length}</strong>
+                  <span>detected</span>
                 </div>
                 <div>
-                  <strong>{graphFusionFusedCount}</strong>
-                  <span>already fused</span>
+                  <strong>{editableRewriteOpportunities.length}</strong>
+                  <span>editable</span>
                 </div>
                 <div>
-                  <strong>{stagedFusionItems.length}</strong>
-                  <span>queued</span>
+                  <strong>{stagedRewriteItems.length}</strong>
+                  <span>staged</span>
+                </div>
+                <div>
+                  <strong>{editedModelBytes ? 'ready' : 'pending'}</strong>
+                  <span>updated graph</span>
                 </div>
               </div>
 
-              {optimizerComparison ? (
-                <div className="optimizer-result">
-                  <span>
-                    {optimizerComparison.error
-                      ? 'Experiment failed'
-                      : `ORT Runtime Optimizer · ${optimizerComparison.deviceLabel}`}
-                  </span>
-                  <strong>
-                    {optimizerComparison.error
-                      ? optimizerComparison.error
-                      : `${optimizerComparison.baselineTotalMs.toFixed(1)} ms → ${optimizerComparison.variantTotalMs?.toFixed(1)} ms`}
-                  </strong>
-                  {!optimizerComparison.error &&
-                  optimizerComparison.variantTotalMs !== undefined ? (
-                    <em>
-                      {Math.abs(
-                        ((optimizerComparison.baselineTotalMs -
-                          optimizerComparison.variantTotalMs) /
-                          optimizerComparison.baselineTotalMs) *
-                          100,
-                      ).toFixed(1)}
-                      %{' '}
-                      {optimizerComparison.variantTotalMs <=
-                      optimizerComparison.baselineTotalMs
-                        ? 'improvement'
-                        : 'regression'}{' '}
-                      · {optimizerComparison.stagedCount} queued
-                    </em>
-                  ) : null}
-                </div>
+              <p className={`deterministic-lab-message deterministic-lab-message-${rewriteLabState}`}>
+                {rewriteLabMessage}
+              </p>
+
+              {editedGraph ? (
+                <section className="updated-graph-preview" aria-label="Updated graph preview">
+                  <div className="updated-graph-header">
+                    <div>
+                      <span>Updated Graph Preview</span>
+                      <strong>Changed ops highlighted</strong>
+                    </div>
+                    <em>{appliedRewriteIds.length} applied edits</em>
+                  </div>
+                  <div className="updated-graph-strip">
+                    {groupGraphNodes(editedGraph.nodes)
+                      .slice(0, 28)
+                      .map((group, index) => {
+                        const label = graphGroupLabel(group)
+                        const hasChangedNode = group.nodes.some(
+                          (node) =>
+                            node.opType === 'Gemm' ||
+                            appliedRewriteIds.includes(node.id),
+                        )
+
+                        return (
+                          <article
+                            className={hasChangedNode ? 'is-changed' : ''}
+                            key={`${label}-${index}`}
+                          >
+                            <strong>{label}</strong>
+                            <span>
+                              {Array.from(
+                                new Set(group.nodes.map((node) => node.opType)),
+                              ).join(', ')}
+                            </span>
+                          </article>
+                        )
+                      })}
+                  </div>
+                </section>
               ) : null}
 
-              {optimizerProgress ? (
-                <div className="benchmark-progress optimizer-progress">
+              {rewriteProgress ? (
+                <div className="benchmark-progress deterministic-lab-progress">
                   <div>
-                    <span>{optimizerProgress.label}</span>
+                    <span>{rewriteProgress.label}</span>
                     <strong>
-                      {optimizerProgress.current}/{optimizerProgress.total}
+                      {rewriteProgress.current}/{rewriteProgress.total}
                     </strong>
                   </div>
                   <span className="progress-track">
@@ -3868,8 +4608,7 @@ function App() {
                       style={{
                         width: `${Math.min(
                           100,
-                          (optimizerProgress.current / optimizerProgress.total) *
-                            100,
+                          (rewriteProgress.current / rewriteProgress.total) * 100,
                         )}%`,
                       }}
                     />
@@ -3877,93 +4616,180 @@ function App() {
                 </div>
               ) : null}
 
-              <div className="optimizer-opportunity-list">
-                {graphEditableOpportunityItems.map((item) => {
-                  const isStaged = stagedFusionIds.includes(item.id)
+              <div className="deterministic-lab-list">
+                {rewriteOpportunities.length ? (
+                  rewriteOpportunities.map((item) => {
+                    const isStaged = stagedRewriteIds.includes(item.id)
+                    const isSkipped = skippedRewriteIds.includes(item.id)
 
-                  return (
-                    <article
-                      className={isStaged ? 'is-staged' : ''}
-                      key={item.id}
-                    >
-                      <div>
-                        <span>{item.groupLabel ?? 'Graph'}</span>
-                        <strong>{item.label}</strong>
-                        <p>{item.paths.join(' + ')}</p>
-                        {item.debugTimes ? <code>{item.debugTimes}</code> : null}
-                      </div>
-                      <button
-                        type="button"
-                        disabled={optimizerRunState === 'running'}
-                        onClick={() =>
-                          setStagedFusionIds((ids) => {
-                            setOptimizerRunState('idle')
-                            setOptimizerComparison(null)
-
-                            return ids.includes(item.id)
-                              ? ids.filter((id) => id !== item.id)
-                              : [...ids, item.id]
-                          })
-                        }
+                    return (
+                      <article
+                        className={`${isStaged ? 'is-staged' : ''} ${
+                          !item.editable ? 'is-locked' : ''
+                        } ${isSkipped ? 'is-skipped' : ''}`}
+                        key={item.id}
                       >
-                        {isStaged ? 'Queued' : 'Queue'}
-                      </button>
-                    </article>
-                  )
-                })}
+                        <div>
+                          <strong>{item.title}</strong>
+                          <span>
+                            {item.detail}
+                            {item.reason ? ` · ${item.reason}` : ''}
+                            {isSkipped ? ' · skipped during update' : ''}
+                          </span>
+                        </div>
+                        <em>{item.impact}</em>
+                        <button
+                          type="button"
+                          disabled={
+                            !item.editable ||
+                            rewriteLabState === 'updating' ||
+                            rewriteLabState === 'running'
+                          }
+                          onClick={() => {
+                            setStagedRewriteIds((ids) =>
+                              ids.includes(item.id)
+                                ? ids.filter((id) => id !== item.id)
+                                : [...ids, item.id],
+                            )
+                            setEditedModelBytes(null)
+                            setRewriteComparison(null)
+                            setSkippedRewriteIds([])
+                            setAppliedRewriteIds([])
+                            setRewriteLabState('idle')
+                            setRewriteLabMessage('Candidate staging updated.')
+                          }}
+                        >
+                          {!item.editable ? 'Locked' : isStaged ? 'Staged' : 'Stage'}
+                        </button>
+                      </article>
+                    )
+                  })
+                ) : (
+                  <p>No deterministic candidates found in this graph.</p>
+                )}
               </div>
 
-              {optimizerSteps.length ? (
-                <section
-                  className="optimizer-run-log"
-                  aria-label="Graph editor execution log"
-                >
-                  <div className="optimizer-run-log-header">
-                    <span>Graph Editor Execution</span>
-                    <strong>
-                      {optimizerRunState === 'running'
-                        ? 'Running'
-                        : optimizerRunState === 'complete'
-                          ? 'Complete'
-                          : optimizerRunState === 'error'
-                            ? 'Error'
-                            : 'Queued'}
-                    </strong>
-                  </div>
-                  <div className="optimizer-run-rows">
-                    {optimizerSteps.map((step, index) => (
-                      <div
-                        className={`optimizer-run-row optimizer-run-row-${step.status}`}
-                        key={step.id}
-                      >
-                        <span>{index + 1}</span>
-                        <strong>{step.label}</strong>
-                        <em>{step.status}</em>
-                      </div>
-                    ))}
-                  </div>
-                </section>
+              {rewriteComparison ? (
+                <div className="deterministic-comparison">
+                  {(() => {
+                    const deltaMs =
+                      rewriteComparison.baselineMs - rewriteComparison.variantMs
+                    const improvementPercent =
+                      (deltaMs / rewriteComparison.baselineMs) * 100
+                    const p95DeltaMs =
+                      rewriteComparison.baselineP95Ms -
+                      rewriteComparison.variantP95Ms
+                    const baselineThroughput =
+                      1000 / rewriteComparison.baselineMs
+                    const variantThroughput =
+                      1000 / rewriteComparison.variantMs
+                    const throughputDeltaPercent =
+                      ((variantThroughput - baselineThroughput) /
+                        baselineThroughput) *
+                      100
+                    const thousandSavingsMs = deltaMs * 1000
+                    const statDelta = (
+                      key: keyof NonNullable<typeof editedModelStats>,
+                    ) => (editedModelStats ? editedModelStats[key] - modelStats[key] : 0)
+
+                    return (
+                      <>
+                        <div className="comparison-head">
+                          <span>EXPERIMENT RESULT</span>
+                          <strong>{rewriteComparison.deviceLabel}</strong>
+                        </div>
+                        <div className="comparison-total">
+                          <strong>
+                            {rewriteComparison.baselineMs.toFixed(1)} ms →{' '}
+                            {rewriteComparison.variantMs.toFixed(1)} ms
+                          </strong>
+                          <span>{formatPercent(improvementPercent)}</span>
+                        </div>
+
+                        <div className="comparison-breakdown">
+                          <section>
+                            <h4>Latency Math</h4>
+                            <dl>
+                              <div>
+                                <dt>Per inference</dt>
+                                <dd>{deltaMs.toFixed(2)} ms saved</dd>
+                              </div>
+                              <div>
+                                <dt>At 1,000 inferences</dt>
+                                <dd>{thousandSavingsMs.toFixed(0)} ms saved</dd>
+                              </div>
+                              <div>
+                                <dt>Throughput</dt>
+                                <dd>
+                                  {baselineThroughput.toFixed(1)} →{' '}
+                                  {variantThroughput.toFixed(1)} infer/sec (
+                                  {formatPercent(throughputDeltaPercent)})
+                                </dd>
+                              </div>
+                            </dl>
+                          </section>
+
+                          <section>
+                            <h4>P95 / Noise</h4>
+                            <dl>
+                              <div>
+                                <dt>P95 latency</dt>
+                                <dd>
+                                  {rewriteComparison.baselineP95Ms.toFixed(2)} →{' '}
+                                  {rewriteComparison.variantP95Ms.toFixed(2)} ms
+                                </dd>
+                              </div>
+                              <div>
+                                <dt>P95 delta</dt>
+                                <dd>{p95DeltaMs.toFixed(2)} ms</dd>
+                              </div>
+                              <div>
+                                <dt>Std dev</dt>
+                                <dd>
+                                  ±{rewriteComparison.baselineStdMs.toFixed(2)} → ±
+                                  {rewriteComparison.variantStdMs.toFixed(2)} ms
+                                </dd>
+                              </div>
+                            </dl>
+                          </section>
+
+                          <section>
+                            <h4>Graph Delta</h4>
+                            <dl>
+                              <div>
+                                <dt>FLOPs</dt>
+                                <dd>{formatSignedFlops(statDelta('flops'))}</dd>
+                              </div>
+                              <div>
+                                <dt>Parameters</dt>
+                                <dd>{formatSignedInteger(statDelta('parameters'))}</dd>
+                              </div>
+                              <div>
+                                <dt>Input bytes</dt>
+                                <dd>{formatSignedBytes(statDelta('inputBytes'))}</dd>
+                              </div>
+                              <div>
+                                <dt>Output bytes</dt>
+                                <dd>{formatSignedBytes(statDelta('outputBytes'))}</dd>
+                              </div>
+                            </dl>
+                          </section>
+                        </div>
+                      </>
+                    )
+                  })()}
+                </div>
               ) : null}
             </section>
-          ) : hasExecutionResults ? (
-            <section className="optimizer-lab optimizer-lab-empty">
-              <div className="optimizer-lab-header">
-                <div>
-                  <span>Graph Optimizer Lab</span>
-                  <strong>No editable graph patterns found</strong>
-                </div>
-              </div>
-            </section>
           ) : null}
-            </div>
-            ) : null}
-          </div>
+
           </div>
         </div>
         ) : null}
       </section>
     </main>
   )
+  */
 }
 
 export default App
