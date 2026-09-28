@@ -24,6 +24,7 @@ type LoadState = 'idle' | 'loading' | 'ready' | 'error'
 type RunState = 'idle' | 'detecting' | 'running' | 'complete' | 'error'
 type InspectionState = 'idle' | 'running' | 'complete' | 'error'
 type HardwareState = 'idle' | 'detecting' | 'ready' | 'error'
+type TimingChartMode = 'runtime' | 'full'
 
 type RuntimeDevice = {
   id: string
@@ -373,6 +374,36 @@ function graphGroupLabel(group: NodeGroup) {
   const node = group.nodes[0]
 
   return node.name || node.opType
+}
+
+function mainOpType(nodes: GraphNode[]) {
+  const priority = [
+    'Conv',
+    'Gemm',
+    'MatMul',
+    'MaxPool',
+    'AveragePool',
+    'GlobalAveragePool',
+    'Concat',
+    'Transpose',
+    'Relu',
+    'Add',
+    'Mul',
+    'Sub',
+    'Div',
+    'Flatten',
+    'Reshape',
+  ]
+
+  return (
+    priority.find((opType) => nodes.some((node) => node.opType === opType)) ??
+    nodes[0]?.opType ??
+    'Op'
+  )
+}
+
+function groupMainOpType(group: NodeGroup | null) {
+  return group ? mainOpType(group.nodes) : 'Runtime'
 }
 
 function rankedGroupLabels(groups: NodeGroup[]) {
@@ -1921,13 +1952,9 @@ async function detectRuntimeDevices() {
         .toLowerCase()
 
       if (descriptor.includes('apple')) {
-        const appleLabel =
-          info?.description || info?.device || info?.architecture || 'Apple M'
         devices.push({
           id: 'apple-m',
-          label: appleLabel.toLowerCase().includes('apple')
-            ? appleLabel
-            : `Apple ${appleLabel}`,
+          label: 'Apple M',
           provider: 'webgpu',
         })
       } else if (descriptor.includes('nvidia')) {
@@ -2147,6 +2174,8 @@ function App() {
   const [activeGroup, setActiveGroup] = useState('')
   const [deviceRuns, setDeviceRuns] = useState<DeviceRun[]>([])
   const [rankedTimes, setRankedTimes] = useState<RankedGroupTime[]>([])
+  const [timingChartMode, setTimingChartMode] =
+    useState<TimingChartMode>('runtime')
   const [selectedGroupLabel, setSelectedGroupLabel] = useState<string | null>(
     null,
   )
@@ -2829,6 +2858,10 @@ function App() {
   const runtimeOverheadRow = analysisRows.find(
     (row) => row.label === 'Runtime overhead',
   )
+  const runtimeOverheadSummary =
+    runtimeOverheadRow && analysisTotalMs
+      ? `, overhead ${runtimeOverheadRow.timeMs.toFixed(1)} ms`
+      : ''
   const instabilityPercent =
     analysisDeviceRun?.totalMs && analysisDeviceRun.totalStdMs
       ? (analysisDeviceRun.totalStdMs / analysisDeviceRun.totalMs) * 100
@@ -2901,7 +2934,6 @@ function App() {
   void dataMovementTimeMs
   void dataMovementBytes
   void preprocessShare
-  void runtimeOverheadRow
   void instabilityPercent
   void stagedRewriteItems
 
@@ -2918,12 +2950,11 @@ function App() {
         </div>
 
         <div className="model-status">
-          <strong>{graph?.modelName ?? 'ONNX inspection console'}</strong>
+          <strong>ONNX inspection console</strong>
           <p>
             Profile model execution, inspect operator outputs, and stage
             deterministic graph rewrites before export.
           </p>
-          <span>{message}</span>
         </div>
 
         <div className="model-actions">
@@ -2959,7 +2990,7 @@ function App() {
               <div className="toolbar">
                 <span className="header-meta">
                   {graph?.nodes.length ?? 0} ops
-                  {graph ? ` · ${editableRewriteOpportunities.length} editable` : ''}
+                  {graph ? `, ${editableRewriteOpportunities.length} editable` : ''}
                 </span>
                 <button
                   className="button"
@@ -2986,14 +3017,16 @@ function App() {
                 <strong>{graph ? formatInteger(modelStats.parameters) : '-'}</strong>
               </div>
               <div className="stat">
-                <span>Compute</span>
+                <span>Est. compute</span>
                 <strong>{graph ? formatFlops(modelStats.flops) : '-'}</strong>
               </div>
               <div className="stat">
                 <span>Execution time</span>
                 <strong>
                   {analysisDeviceRun?.totalMs
-                    ? `${analysisDeviceRun.totalMs.toFixed(1)} ms`
+                    ? `${analysisDeviceRun.totalMs.toFixed(1)} ms (± ${
+                        analysisDeviceRun.totalStdMs?.toFixed(2) ?? '0.00'
+                      })`
                     : '--'}
                 </strong>
                 <small>{analysisDeviceRun ? analysisDeviceRun.device.label : 'Execute to display'}</small>
@@ -3005,7 +3038,7 @@ function App() {
                 <div
                   className="graph-flow"
                   style={{
-                    gridTemplateColumns: `150px repeat(${graph.nodes.length}, minmax(90px, 1fr)) 150px`,
+                    gridTemplateColumns: `126px repeat(${graph.nodes.length}, minmax(72px, 1fr)) 126px`,
                   }}
                 >
                   <div className="endpoint">
@@ -3014,19 +3047,21 @@ function App() {
                   </div>
                   {graph.nodes.map((node) => {
                     const isSelected = selectedNode?.id === node.id
-                    const isChanged =
-                      node.opType === 'Dropout' ||
-                      (editedGraph &&
-                        editedGraph.nodes.some(
-                          (editedNode) =>
-                            editedNode.opType === 'Gemm' &&
-                            editedNode.name === node.name,
-                        ))
+                    const isRemoval = node.opType === 'Dropout'
+                    const isAddition =
+                      editedGraph?.nodes.some(
+                        (editedNode) =>
+                          editedNode.opType === 'Gemm' &&
+                          editedNode.name === node.name,
+                      ) ?? false
+                    const isChanged = isRemoval || isAddition
 
                     return (
                       <button
                         className={`graph-op ${isSelected ? 'selected' : ''} ${
                           isChanged ? 'changed' : ''
+                        } ${isRemoval ? 'changed-remove' : ''} ${
+                          isAddition ? 'changed-add' : ''
                         }`}
                         key={node.id}
                         type="button"
@@ -3123,11 +3158,29 @@ function App() {
                 <div>
                   <h2>Operator timings</h2>
                 </div>
-                <span className="header-meta">
-                  {analysisDeviceRun
-                    ? `${analysisDeviceRun.device.label} · ${analysisTotalMs.toFixed(1)} ms`
-                    : 'Waiting for timings'}
-                </span>
+                <div className="timing-head-tools">
+                  <span className="header-meta">
+                    {analysisDeviceRun
+                      ? `${analysisDeviceRun.device.label}, ${analysisTotalMs.toFixed(1)} ms${runtimeOverheadSummary}`
+                      : 'Waiting for timings'}
+                  </span>
+                  <div className="chart-mode-toggle" aria-label="Timing chart mode">
+                    <button
+                      className={timingChartMode === 'runtime' ? 'active' : ''}
+                      type="button"
+                      onClick={() => setTimingChartMode('runtime')}
+                    >
+                      Runtime events
+                    </button>
+                    <button
+                      className={timingChartMode === 'full' ? 'active' : ''}
+                      type="button"
+                      onClick={() => setTimingChartMode('full')}
+                    >
+                      Full graph
+                    </button>
+                  </div>
+                </div>
               </div>
               <div className="runtime-list">
                 {(() => {
@@ -3136,15 +3189,29 @@ function App() {
 
                   const rows = rankedTimes.filter(
                     (row) =>
-                      row.times[run.device.id] !== undefined ||
-                      row.reported?.[run.device.id] === false,
+                      row.label !== 'Runtime overhead' &&
+                      (timingChartMode === 'full'
+                        ? row.times[run.device.id] !== undefined ||
+                          row.reported?.[run.device.id] === false
+                        : row.reported?.[run.device.id] !== false &&
+                          row.times[run.device.id] !== undefined),
                   )
+                  if (!rows.length) {
+                    return (
+                      <p className="muted">
+                        No measured runtime events for this view.
+                      </p>
+                    )
+                  }
+
                   const maxMs = Math.max(
                     0.001,
                     ...rows.map((row) => row.times[run.device.id] ?? 0),
                   )
 
                   return rows.map((row) => {
+                    const rowGroup = graph ? groupByLabel(graph, row.label) : null
+                    const rowOpType = groupMainOpType(rowGroup)
                     const durationMs = row.times[run.device.id] ?? 0
                     const isSelected = activeProfileRow?.label === row.label
                     const isHot = durationMs / maxMs > 0.6
@@ -3152,28 +3219,43 @@ function App() {
 
                     return (
                       <button
-                        className={`runtime-row ${isSelected ? 'selected' : ''}`}
+                        className={`runtime-row ${isSelected ? 'selected' : ''} ${
+                          isReported ? '' : 'is-fused'
+                        }`}
                         key={row.label}
                         type="button"
                         disabled={row.selectable === false}
+                        title={
+                          isReported
+                            ? undefined
+                            : 'No standalone runtime event; likely fused into adjacent kernel.'
+                        }
                         onClick={() => {
                           if (row.selectable !== false) selectGroup(row.label)
                         }}
                       >
-                        <span>{row.label}</span>
+                        <span>
+                          <strong>{rowOpType}</strong>
+                          <small>{row.label}</small>
+                        </span>
                         <div className="track">
-                          <i
-                            className={`bar ${isHot ? 'hot' : ''}`}
-                            style={{
-                              width: `${Math.max(2, (durationMs / maxMs) * 100)}%`,
-                            }}
-                          />
+                          {isReported ? (
+                            <i
+                              className={`bar ${isHot ? 'hot' : ''}`}
+                              style={{
+                                width: `${Math.max(2, (durationMs / maxMs) * 100)}%`,
+                              }}
+                            />
+                          ) : (
+                            <span
+                              className="fused-pill"
+                              title="No standalone runtime event; likely fused into adjacent kernel."
+                            >
+                              Fused
+                            </span>
+                          )}
                         </div>
-                        <em>
-                          {isReported
-                            ? `${durationMs.toFixed(1)} ms`
-                            : row.status?.[run.device.id] ?? 'fused'}
-                        </em>
+                        <em>{isReported ? `${durationMs.toFixed(1)} ms` : 'Fused'}</em>
                       </button>
                     )
                   })
@@ -3196,7 +3278,11 @@ function App() {
                 ) : null}
               </div>
               <div className="feature-block">
-                <div className="feature-preview">
+                <div
+                  className={`feature-preview ${
+                    featureMapUrl ? 'is-feature-map' : ''
+                  }`}
+                >
                   <img
                     src={featureMapUrl ?? '/sample.jpeg'}
                     alt={featureMapUrl ? `${detailTitle} feature map` : 'Sample input'}
@@ -3263,50 +3349,6 @@ function App() {
                 <button
                   className="button lab"
                   type="button"
-                  disabled={
-                    !editableRewriteOpportunities.length ||
-                    rewriteLabState === 'updating' ||
-                    rewriteLabState === 'running'
-                  }
-                  onClick={() => {
-                    const allIds = editableRewriteOpportunities.map((item) => item.id)
-                    const allStaged = allIds.every((id) =>
-                      stagedRewriteIds.includes(id),
-                    )
-
-                    setStagedRewriteIds(allStaged ? [] : allIds)
-                    setEditedModelBytes(null)
-                    setRewriteComparison(null)
-                    setSkippedRewriteIds([])
-                    setAppliedRewriteIds([])
-                    setRewriteLabState('idle')
-                    setRewriteLabMessage(
-                      allStaged ? 'No candidates staged.' : 'All editable candidates staged.',
-                    )
-                  }}
-                >
-                  {editableRewriteOpportunities.length &&
-                  editableRewriteOpportunities.every((item) =>
-                    stagedRewriteIds.includes(item.id),
-                  )
-                    ? 'Clear'
-                    : 'Stage All'}
-                </button>
-                <button
-                  className="button lab"
-                  type="button"
-                  disabled={
-                    !stagedRewriteIds.length ||
-                    rewriteLabState === 'updating' ||
-                    rewriteLabState === 'running'
-                  }
-                  onClick={updateDeterministicGraph}
-                >
-                  {rewriteLabState === 'updating' ? 'Updating' : 'Update Graph'}
-                </button>
-                <button
-                  className="button lab"
-                  type="button"
                   disabled={!editedModelBytes || rewriteLabState === 'running'}
                   onClick={executeRewriteComparison}
                 >
@@ -3324,114 +3366,192 @@ function App() {
             </div>
 
             <div className="lab-layout">
-              <section className="panel lab-inner-panel">
+              <section className="panel rewrite-panel">
                 <div className="panel-head">
                   <div>
                     <h3>Editable rewrites</h3>
                   </div>
-                  <span className="badge editable">
-                    {editableRewriteOpportunities.length} editable
-                  </span>
-                </div>
-                <table className="table">
-                  <thead>
-                    <tr>
-                      <th>Rewrite</th>
-                      <th>Path</th>
-                      <th>Status</th>
-                      <th />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rewriteOpportunities.length ? (
-                      rewriteOpportunities.map((item) => {
-                        const isStaged = stagedRewriteIds.includes(item.id)
-                        const isSkipped = skippedRewriteIds.includes(item.id)
-
-                        return (
-                          <tr key={item.id}>
-                            <td>{item.title}</td>
-                            <td>{item.detail}</td>
-                            <td>
-                              <span
-                                className={`badge ${
-                                  item.editable ? 'editable' : 'locked'
-                                }`}
-                              >
-                                {isSkipped
-                                  ? 'skipped'
-                                  : item.editable
-                                    ? 'editable'
-                                    : item.reason ?? 'locked'}
-                              </span>
-                            </td>
-                            <td>
-                              <button
-                                className={item.editable ? 'button lab' : 'button'}
-                                type="button"
-                                disabled={
-                                  !item.editable ||
-                                  rewriteLabState === 'updating' ||
-                                  rewriteLabState === 'running'
-                                }
-                                onClick={() => {
-                                  setStagedRewriteIds((ids) =>
-                                    ids.includes(item.id)
-                                      ? ids.filter((id) => id !== item.id)
-                                      : [...ids, item.id],
-                                  )
-                                  setEditedModelBytes(null)
-                                  setRewriteComparison(null)
-                                  setSkippedRewriteIds([])
-                                  setAppliedRewriteIds([])
-                                  setRewriteLabState('idle')
-                                  setRewriteLabMessage('Candidate staging updated.')
-                                }}
-                              >
-                                {!item.editable
-                                  ? 'Locked'
-                                  : isStaged
-                                    ? 'Staged'
-                                    : 'Stage'}
-                              </button>
-                            </td>
-                          </tr>
+                  <div className="toolbar">
+                    <span className="badge editable">
+                      {editableRewriteOpportunities.length} editable
+                    </span>
+                    <button
+                      className="button lab"
+                      type="button"
+                      disabled={
+                        !editableRewriteOpportunities.length ||
+                        rewriteLabState === 'updating' ||
+                        rewriteLabState === 'running'
+                      }
+                      onClick={() => {
+                        const allIds = editableRewriteOpportunities.map(
+                          (item) => item.id,
                         )
-                      })
-                    ) : (
+                        const allStaged = allIds.every((id) =>
+                          stagedRewriteIds.includes(id),
+                        )
+
+                        setStagedRewriteIds(allStaged ? [] : allIds)
+                        setEditedModelBytes(null)
+                        setRewriteComparison(null)
+                        setSkippedRewriteIds([])
+                        setAppliedRewriteIds([])
+                        setRewriteLabState('idle')
+                        setRewriteLabMessage(
+                          allStaged
+                            ? 'No candidates staged.'
+                            : 'All editable candidates staged.',
+                        )
+                      }}
+                    >
+                      {editableRewriteOpportunities.length &&
+                      editableRewriteOpportunities.every((item) =>
+                        stagedRewriteIds.includes(item.id),
+                      )
+                        ? 'Clear'
+                        : 'Stage All'}
+                    </button>
+                    <button
+                      className="button lab"
+                      type="button"
+                      disabled={
+                        !stagedRewriteIds.length ||
+                        rewriteLabState === 'updating' ||
+                        rewriteLabState === 'running'
+                      }
+                      onClick={updateDeterministicGraph}
+                    >
+                      {rewriteLabState === 'updating' ? 'Updating' : 'Update Graph'}
+                    </button>
+                  </div>
+                </div>
+                <div className="rewrite-scroll">
+                  <table className="table">
+                    <thead>
                       <tr>
-                        <td colSpan={4}>No deterministic candidates found.</td>
+                        <th>Rewrite</th>
+                        <th>Path</th>
+                        <th>Status</th>
+                        <th />
                       </tr>
-                    )}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {rewriteOpportunities.length ? (
+                        rewriteOpportunities.map((item) => {
+                          const isStaged = stagedRewriteIds.includes(item.id)
+                          const isSkipped = skippedRewriteIds.includes(item.id)
+                          const isRemovalRewrite = item.title
+                            .toLowerCase()
+                            .startsWith('remove')
+
+                          return (
+                            <tr
+                              className={
+                                item.editable
+                                  ? isRemovalRewrite
+                                    ? 'rewrite-row rewrite-remove'
+                                    : 'rewrite-row rewrite-add'
+                                  : 'rewrite-row rewrite-locked'
+                              }
+                              key={item.id}
+                            >
+                              <td>{item.title}</td>
+                              <td>{item.detail}</td>
+                              <td>
+                                {item.editable || isSkipped ? (
+                                  <span
+                                    className={`badge ${
+                                      item.editable ? 'editable' : 'locked'
+                                    }`}
+                                  >
+                                    {isSkipped ? 'skipped' : 'editable'}
+                                  </span>
+                                ) : (
+                                  <span className="status-lock">
+                                    <span className="badge locked">locked</span>
+                                    {item.reason ? (
+                                      <span
+                                        className="info-dot"
+                                        data-tooltip={item.reason}
+                                        tabIndex={0}
+                                      >
+                                        i
+                                      </span>
+                                    ) : null}
+                                  </span>
+                                )}
+                              </td>
+                              <td>
+                                <button
+                                  className={item.editable ? 'button lab' : 'button'}
+                                  type="button"
+                                  disabled={
+                                    !item.editable ||
+                                    rewriteLabState === 'updating' ||
+                                    rewriteLabState === 'running'
+                                  }
+                                  onClick={() => {
+                                    setStagedRewriteIds((ids) =>
+                                      ids.includes(item.id)
+                                        ? ids.filter((id) => id !== item.id)
+                                        : [...ids, item.id],
+                                    )
+                                    setEditedModelBytes(null)
+                                    setRewriteComparison(null)
+                                    setSkippedRewriteIds([])
+                                    setAppliedRewriteIds([])
+                                    setRewriteLabState('idle')
+                                    setRewriteLabMessage('Candidate staging updated.')
+                                  }}
+                                >
+                                  {!item.editable
+                                    ? 'Locked'
+                                    : isStaged
+                                      ? 'Staged'
+                                      : 'Stage'}
+                                </button>
+                              </td>
+                            </tr>
+                          )
+                        })
+                      ) : (
+                        <tr>
+                          <td colSpan={4}>No deterministic candidates found.</td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
               </section>
 
               <section className="updated-graph">
-                <div className="panel updated-canvas">
-                  <div className="panel-head panel-head-compact">
-                    <div>
-                      <h3>Changed ops highlighted</h3>
-                    </div>
-                    <span className="badge editable">
-                      {editedGraph ? `${appliedRewriteIds.length} applied` : 'ready after update'}
-                    </span>
+                <div className="ops-preview">
+                  <div className="ops-preview-head">
+                    <h3>Changed ops highlighted</h3>
+                    <span>minimal graph preview</span>
                   </div>
-                  <div className="updated-flow">
-                    {(editedGraph?.nodes ?? graph?.nodes ?? []).slice(0, 30).map((node) => {
-                      const changed =
-                        node.opType === 'Gemm' || appliedRewriteIds.includes(node.id)
+                  <div className="ops-strip">
+                    <div className="mini-op">input</div>
+                    {(graph?.nodes ?? []).map((node) => {
+                        const isRemoval = node.opType === 'Dropout'
+                        const isAddition =
+                          node.opType === 'Gemm' ||
+                          stagedRewriteIds.includes(node.id) ||
+                          appliedRewriteIds.includes(node.id)
+                        const changed = isRemoval || isAddition
 
-                      return (
-                        <div
-                          className={`graph-op ${changed ? 'changed' : ''}`}
-                          key={node.id}
-                        >
-                          <strong>{node.opType}</strong>
-                          <span>{node.name}</span>
-                        </div>
-                      )
-                    })}
+                        return (
+                          <div
+                            className={`mini-op ${changed ? 'changed' : ''} ${
+                              isRemoval ? 'changed-remove' : ''
+                            } ${isAddition ? 'changed-add' : ''}`}
+                            key={node.id}
+                          >
+                            {node.opType}
+                          </div>
+                        )
+                      })}
+                    <div className="mini-op">output</div>
                   </div>
                 </div>
 
@@ -3455,15 +3575,12 @@ function App() {
                     </div>
                   </div>
                 ) : rewriteComparison ? (
-                  <div className="deterministic-comparison">
+                  <div className="experiment-result">
                     {(() => {
                       const deltaMs =
                         rewriteComparison.baselineMs - rewriteComparison.variantMs
                       const improvementPercent =
                         (deltaMs / rewriteComparison.baselineMs) * 100
-                      const p95DeltaMs =
-                        rewriteComparison.baselineP95Ms -
-                        rewriteComparison.variantP95Ms
                       const baselineThroughput = 1000 / rewriteComparison.baselineMs
                       const variantThroughput = 1000 / rewriteComparison.variantMs
                       const throughputDeltaPercent =
@@ -3476,20 +3593,20 @@ function App() {
 
                       return (
                         <>
-                          <div className="comparison-head">
-                            <span>EXPERIMENT RESULT</span>
+                          <div className="result-head">
+                            <span>Experiment result</span>
                             <strong>{rewriteComparison.deviceLabel}</strong>
                           </div>
-                          <div className="comparison-total">
+                          <div className="result-total">
                             <strong>
                               {rewriteComparison.baselineMs.toFixed(1)} ms →{' '}
                               {rewriteComparison.variantMs.toFixed(1)} ms
                             </strong>
                             <span>{formatPercent(improvementPercent)}</span>
                           </div>
-                          <div className="comparison-breakdown">
+                          <div className="result-grid">
                             <section>
-                              <h4>Latency Math</h4>
+                              <h4>Latency</h4>
                               <dl>
                                 <div>
                                   <dt>Per inference</dt>
@@ -3510,8 +3627,16 @@ function App() {
                               </dl>
                             </section>
                             <section>
-                              <h4>P95 / Noise</h4>
+                              <h4>Applied edits</h4>
                               <dl>
+                                <div>
+                                  <dt>Applied</dt>
+                                  <dd>{appliedRewriteIds.length}</dd>
+                                </div>
+                                <div>
+                                  <dt>Skipped</dt>
+                                  <dd>{skippedRewriteIds.length}</dd>
+                                </div>
                                 <div>
                                   <dt>P95 latency</dt>
                                   <dd>
@@ -3519,22 +3644,26 @@ function App() {
                                     {rewriteComparison.variantP95Ms.toFixed(2)} ms
                                   </dd>
                                 </div>
-                                <div>
-                                  <dt>P95 delta</dt>
-                                  <dd>{p95DeltaMs.toFixed(2)} ms</dd>
-                                </div>
                               </dl>
                             </section>
                             <section>
-                              <h4>Graph Delta</h4>
+                              <h4>Graph delta</h4>
                               <dl>
                                 <div>
-                                  <dt>FLOPs</dt>
+                                  <dt>Est. FLOPs</dt>
                                   <dd>{formatSignedFlops(statDelta('flops'))}</dd>
                                 </div>
                                 <div>
                                   <dt>Parameters</dt>
                                   <dd>{formatSignedInteger(statDelta('parameters'))}</dd>
+                                </div>
+                                <div>
+                                  <dt>Input file</dt>
+                                  <dd>{formatBytes(modelBytes?.byteLength ?? 0)}</dd>
+                                </div>
+                                <div>
+                                  <dt>Output file</dt>
+                                  <dd>{formatBytes(editedModelBytes?.byteLength ?? 0)}</dd>
                                 </div>
                               </dl>
                             </section>
@@ -3559,1285 +3688,6 @@ function App() {
     </main>
   )
 
-  /*
-  return (
-    <main className="app-shell">
-      <section className="workspace" aria-label="AI Autopsy workspace">
-        <div className="model-topbar">
-          <header className="masthead">
-            <p className="eyebrow">AI AUTOPSY</p>
-          </header>
-
-          <label className={`drop-zone ${graph ? 'drop-zone-loaded' : ''}`}>
-            <span>{graph ? 'Model loaded' : 'Drop an ONNX model'}</span>
-            <strong>{graph?.modelName || '.onnx'}</strong>
-            <input
-              type="file"
-              accept=".onnx"
-              onChange={(event) => {
-                const file = event.target.files?.[0]
-                if (file) void loadModel(file)
-              }}
-            />
-          </label>
-        </div>
-
-        {graph ? (
-        <div className="workbench">
-          <aside className="graph-panel" aria-label="Model graph">
-        <div className="graph-toolbar">
-          <div>
-            <span className="section-label">Model Graph</span>
-            <h2 className="graph-title">Execution graph</h2>
-          </div>
-          {graph ? (
-            <div className="graph-actions">
-              <span>{graph.nodes.length} ops</span>
-              <span>{editableRewriteOpportunities.length} editable</span>
-              <button
-                className="export-button"
-                type="button"
-                onClick={exportGraphPng}
-              >
-                Export PNG
-              </button>
-            </div>
-          ) : null}
-        </div>
-
-        <div className="graph-stat-strip">
-          <div>
-            <span>Inputs</span>
-            <strong>{graph.inputs.length || 1}</strong>
-          </div>
-          <div>
-            <span>Outputs</span>
-            <strong>{graph.outputs.length || 1}</strong>
-          </div>
-          <div>
-            <span>Parameters</span>
-            <strong>{formatInteger(modelStats.parameters)}</strong>
-          </div>
-          <div>
-            <span>Compute</span>
-            <strong>{formatFlops(modelStats.flops)}</strong>
-          </div>
-        </div>
-
-        <div
-          className={`graph-stage graph-stage-${status}`}
-          ref={graphStageRef}
-        >
-          {graph ? (
-            <div className="graph" aria-label={`${graph.modelName} graph`}>
-              <div className="graph-column">
-                <p className="column-label">Inputs</p>
-                {(graph.inputs.length ? graph.inputs : ['input']).map(
-                  (input) => (
-                    <div className="endpoint" key={input}>
-                      {input}
-                    </div>
-                  ),
-                )}
-              </div>
-
-              <div className="edge" aria-hidden="true" />
-
-              <div className="node-lane">
-                {(() => {
-                  const groups = groupGraphNodes(graph.nodes)
-                  const labels = rankedGroupLabels(groups)
-
-                  return groups.map((group, index) => {
-                    const label = labels[index]
-                    const isSelected = selectedGroupLabel === label
-
-                    return (
-                    <div
-                      className={`graph-segment ${
-                        isSelected ? 'graph-segment-selected' : ''
-                      }`}
-                      key={`${group.kind}-${index}`}
-                      ref={(element) => {
-                        if (element) {
-                          graphSegmentRefs.current.set(label, element)
-                        } else {
-                          graphSegmentRefs.current.delete(label)
-                        }
-                      }}
-                    >
-                    {group.kind === 'layers' ? (
-                      <div className={`layer-stack ${isSelected ? 'is-selected' : ''}`}>
-                        <div className="stack-header">
-                          <span>{group.label}</span>
-                          <strong>{group.nodes.length}</strong>
-                        </div>
-                        {group.nodes.map((node) => (
-                          <article
-                            className={`graph-layer ${isSelected ? 'is-selected' : ''}`}
-                            key={node.id}
-                            role="button"
-                            tabIndex={0}
-                            onClick={() => selectGroup(label)}
-                            onKeyDown={(event) => {
-                              if (event.key === 'Enter' || event.key === ' ') {
-                                selectGroup(label)
-                              }
-                            }}
-                          >
-                            <strong>{node.opType}</strong>
-                            <span>{netLayerPath(node.name)}</span>
-                          </article>
-                        ))}
-                      </div>
-                    ) : group.kind === 'preprocess' ? (
-                      <div
-                        className={`layer-stack preprocess-stack ${
-                          isSelected ? 'is-selected' : ''
-                        }`}
-                      >
-                        <div className="stack-header">
-                          <span>Preprocess</span>
-                          <strong>{group.nodes.length}</strong>
-                        </div>
-                        {group.nodes.map((node) => (
-                          <article
-                            className={`graph-layer ${isSelected ? 'is-selected' : ''}`}
-                            key={node.id}
-                            role="button"
-                            tabIndex={0}
-                            onClick={() => selectGroup(label)}
-                            onKeyDown={(event) => {
-                              if (event.key === 'Enter' || event.key === ' ') {
-                                selectGroup(label)
-                              }
-                            }}
-                          >
-                            <strong>{node.opType}</strong>
-                            <span>{node.name}</span>
-                          </article>
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="block-row">
-                        {group.nodes.map((node) => (
-                          <article
-                            className={`graph-node ${isSelected ? 'is-selected' : ''}`}
-                            key={node.id}
-                            role="button"
-                            tabIndex={0}
-                            onClick={() => selectGroup(label)}
-                            onKeyDown={(event) => {
-                              if (event.key === 'Enter' || event.key === ' ') {
-                                selectGroup(label)
-                              }
-                            }}
-                          >
-                            <strong>{node.opType}</strong>
-                            <span>{node.name}</span>
-                          </article>
-                        ))}
-                      </div>
-                    )}
-                    {index < groups.length - 1 ? (
-                      <div className="group-connector" aria-hidden="true" />
-                    ) : null}
-                  </div>
-                  )
-                  })
-                })()}
-              </div>
-
-              <div className="edge" aria-hidden="true" />
-
-              <div className="graph-column">
-                <p className="column-label">Outputs</p>
-                {(graph.outputs.length ? graph.outputs : ['output']).map(
-                  (output) => (
-                    <div className="endpoint" key={output}>
-                      {output}
-                    </div>
-                  ),
-                )}
-              </div>
-            </div>
-          ) : (
-            <p className="empty-state">{message}</p>
-          )}
-        </div>
-
-          </aside>
-
-          <div className="content-panel">
-          <div
-            className={`analysis-grid ${
-              hasExecutionResults ? '' : 'analysis-grid-runtime-only'
-            }`}
-          >
-            <section className="execution-panel" aria-label="Execution timings">
-            <div className="execution-status">
-              <strong>
-                {runState === 'complete'
-                  ? 'Complete'
-                  : runState === 'error'
-                    ? 'Error'
-                    : hardwareState === 'detecting'
-                      ? 'Detecting'
-                      : 'Runtime'}
-              </strong>
-              <span>{deviceMessage || 'Hardware detection pending.'}</span>
-              <button
-                className="execute-button"
-                type="button"
-                onClick={executeModel}
-                disabled={
-                  runState === 'detecting' ||
-                  runState === 'running' ||
-                  hardwareState === 'detecting'
-                }
-              >
-                {runState === 'running' ? 'Running' : 'Execute'}
-              </button>
-              {activeGroup ? <em>{activeGroup}</em> : null}
-            </div>
-            {benchmarkProgress ? (
-              <div className="benchmark-progress" aria-label="Benchmark progress">
-                <div>
-                  <span>{benchmarkProgress.label}</span>
-                  <strong>
-                    {benchmarkProgress.current}/{benchmarkProgress.total}
-                  </strong>
-                </div>
-                <span className="progress-track">
-                  <span
-                    className="progress-fill"
-                    style={{
-                      width: `${Math.min(
-                        100,
-                        (benchmarkProgress.current / benchmarkProgress.total) *
-                          100,
-                      )}%`,
-                    }}
-                  />
-                </span>
-              </div>
-            ) : null}
-
-            {hasExecutionResults ? (
-              <div className="device-grid">
-                {deviceRuns.map((run) => (
-                  <div className="device-card" key={run.device.id}>
-                    <span>{run.device.label}</span>
-                    <strong>
-                      {run.error
-                        ? 'Unavailable'
-                        : `${run.totalMs?.toFixed(1)} ms${
-                            run.totalStdMs !== undefined
-                              ? ` (± ${run.totalStdMs.toFixed(2)})`
-                              : ''
-                          }`}
-                    </strong>
-                    {run.error ? <small>{run.error}</small> : null}
-                    {!run.error && run.note ? <small>{run.note}</small> : null}
-                  </div>
-                ))}
-                <div className="model-stats-card">
-                  <span>ONNX Graph</span>
-                  <dl>
-                    <div>
-                      <dt>Parameters</dt>
-                      <dd>
-                        {formatInteger(modelStats.parameters)}
-                        {modelStats.graphConstants ? (
-                          <small>
-                            + {formatInteger(modelStats.graphConstants)} graph constants
-                          </small>
-                        ) : null}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Estimated FLOPs</dt>
-                      <dd>{formatFlops(modelStats.flops)}</dd>
-                    </div>
-                    <div>
-                      <dt>Input tensor size</dt>
-                      <dd>{formatBytes(modelStats.inputBytes)}</dd>
-                    </div>
-                    <div>
-                      <dt>Output tensor size</dt>
-                      <dd>{formatBytes(modelStats.outputBytes)}</dd>
-                    </div>
-                  </dl>
-                  <small>Source: ONNX Graph</small>
-                </div>
-              </div>
-            ) : null}
-            </section>
-
-            {rankedTimes.length ? (
-              <section className="timing-rank panel" aria-label="Runtime Gantt">
-                <div className="panel-head">
-                  <div>
-                    <span className="section-label">Profile</span>
-                    <h2 className="graph-title">Runtime Gantt</h2>
-                  </div>
-                  {analysisDeviceRun ? (
-                    <span className="profile-badge">
-                      {analysisDeviceRun.device.label} · {analysisTotalMs.toFixed(1)} ms
-                    </span>
-                  ) : null}
-                </div>
-                {deviceRuns
-                  .filter((run) => !run.error)
-                  .map((run) => (
-                    <div className="rank-list" key={run.device.id}>
-                      <div className="rank-title">{run.device.label}</div>
-                      {(() => {
-                        const rows = rankedTimes.filter(
-                          (row) =>
-                            row.times[run.device.id] !== undefined ||
-                            row.reported?.[run.device.id] === false,
-                        )
-                        const totalMs = rows.reduce(
-                          (total, row) =>
-                            total + (row.times[run.device.id] ?? 0),
-                          0,
-                        )
-                        let elapsedMs = 0
-
-                        return rows.map((row, index) => (
-                          <div
-                            className={`rank-row ${
-                              row.selectable === false ? 'rank-row-static' : ''
-                            } ${selectedGroupLabel === row.label ? 'is-selected' : ''}`}
-                            key={`${run.device.id}-${row.label}`}
-                            role={row.selectable === false ? undefined : 'button'}
-                            tabIndex={row.selectable === false ? undefined : 0}
-                            onClick={
-                              row.selectable === false
-                                ? undefined
-                                : () => selectGroup(row.label)
-                            }
-                            onKeyDown={(event) => {
-                              if (row.selectable === false) return
-                              if (event.key === 'Enter' || event.key === ' ') {
-                                selectGroup(row.label)
-                              }
-                            }}
-                          >
-                            <span>{index + 1}</span>
-                            <strong>
-                              {row.label}
-                              {row.note?.[run.device.id] ? (
-                                <small>{row.note[run.device.id]}</small>
-                              ) : null}
-                            </strong>
-                            <div className="gantt-track">
-                              {(() => {
-                                const isReported =
-                                  row.reported?.[run.device.id] !== false
-                                const timingStatus =
-                                  row.status?.[run.device.id] ?? 'fused'
-                                const durationMs =
-                                  row.times[run.device.id] ?? 0
-                                const stdMs = row.stds[run.device.id]
-                                const left = totalMs
-                                  ? (elapsedMs / totalMs) * 100
-                                  : 0
-                                const width = totalMs
-                                  ? (durationMs / totalMs) * 100
-                                  : 0
-                                if (isReported) elapsedMs += durationMs
-
-                                return (
-                                  <>
-                                    <span className="gantt-lane">
-                                      <span
-                                        className="gantt-bar"
-                                        style={{
-                                          left: `${left}%`,
-                                          width: `${
-                                            isReported && durationMs > 0
-                                              ? Math.max(width, 2)
-                                              : 0
-                                          }%`,
-                                        }}
-                                      />
-                                    </span>
-                                    <em>
-                                      {isReported
-                                        ? `${durationMs.toFixed(1)} ms${
-                                            stdMs !== undefined
-                                              ? ` (± ${stdMs.toFixed(2)})`
-                                              : ''
-                                          }`
-                                        : timingStatus}
-                                    </em>
-                                  </>
-                                )
-                              })()}
-                            </div>
-                          </div>
-                        ))
-                      })()}
-                    </div>
-                  ))}
-              </section>
-            ) : null}
-
-            {analysisDeviceRun && analysisRows.length ? (
-              <section className="diagnosis-panel" aria-label="Model diagnosis">
-                <div className="diagnosis-header">
-                  <span>ANALYZE</span>
-                  <strong>Model Diagnosis</strong>
-                  <em>
-                    Total {analysisTotalMs.toFixed(1)} ms on{' '}
-                    {analysisDeviceRun.device.label}
-                  </em>
-                </div>
-
-                {primaryFinding ? (
-                  <article className="autopsy-finding">
-                    <div className="finding-topline">
-                      <span>FINDING #01</span>
-                      <strong>{impactLabel(primaryFindingShare)}</strong>
-                    </div>
-                    <h3>
-                      {primaryFinding.label} is your primary optimization target.
-                    </h3>
-
-                    <div className="finding-metrics">
-                      <div>
-                        <span>Runtime</span>
-                        <strong>{primaryFinding.timeMs.toFixed(2)} ms</strong>
-                      </div>
-                      <div>
-                        <span>Share</span>
-                        <strong>{formatPercent(primaryFindingShare)}</strong>
-                      </div>
-                      <div>
-                        <span>Compute</span>
-                        <strong>{formatFlops(primaryFinding.stats.flops)}</strong>
-                      </div>
-                      <div>
-                        <span>Output</span>
-                        <strong>{formatBytes(primaryFinding.stats.outputBytes)}</strong>
-                      </div>
-                    </div>
-
-                    <p className="finding-impact">
-                      20% faster here saves ~
-                      {primaryFindingTwentyPercentSaveMs.toFixed(2)} ms (
-                      {formatPercent(primaryFindingTwentyPercentSaveShare)}
-                      overall). Max possible gain:{' '}
-                      {formatPercent(primaryFindingShare)}.
-                    </p>
-
-                    <div className="finding-roi">
-                      {primaryFindingRoiRows.map((row) => (
-                        <span key={row.improvement}>
-                          {row.improvement}% faster
-                          <strong>~{formatPercent(row.saveShare)}</strong>
-                        </span>
-                      ))}
-                      <span>
-                        max
-                        <strong>~{formatPercent(primaryFindingShare)}</strong>
-                      </span>
-                    </div>
-
-                    <div className="finding-actions">
-                      <button
-                        type="button"
-                        onClick={() => selectGroup(primaryFinding.label)}
-                      >
-                        Inspect
-                      </button>
-                      <button type="button" disabled>
-                        Test Hypothesis
-                      </button>
-                    </div>
-                  </article>
-                ) : null}
-
-                {(lowValueTarget || suspiciousOperator) ? (
-                  <div className="finding-strip">
-                    {lowValueTarget ? (
-                      <article className="mini-finding">
-                        <div className="finding-topline">
-                          <span>FINDING #02</span>
-                          <strong>LOW-VALUE TARGET</strong>
-                        </div>
-                        <h3>
-                          {lowValueTarget.label} is probably not worth chasing.
-                        </h3>
-                        <p>
-                          It consumes {formatPercent(lowValueTarget.share)} of
-                          inference. Even eliminating it entirely can save at
-                          most ~{formatPercent(lowValueTarget.share)}.
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() => selectGroup(lowValueTarget.label)}
-                        >
-                          Inspect
-                        </button>
-                      </article>
-                    ) : null}
-
-                    {suspiciousOperator ? (
-                      <article className="mini-finding">
-                        <div className="finding-topline">
-                          <span>FINDING #03</span>
-                          <strong>OUTLIER</strong>
-                        </div>
-                        <h3>
-                          {suspiciousOperator.label} is slow for its family.
-                        </h3>
-                        <p>
-                          Its estimated work rate is{' '}
-                          {formatPercent(suspiciousOperator.throughputRatio * 100)}
-                          of the {familyDisplayName(suspiciousOperator.family)}
-                          median. Investigate dispatch, memory, or layout.
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() => selectGroup(suspiciousOperator.label)}
-                        >
-                          Inspect
-                        </button>
-                      </article>
-                    ) : null}
-                  </div>
-                ) : null}
-
-                <div className="diagnosis-grid">
-                  <article className="diagnosis-card diagnosis-card-hotspots">
-                    <h4>Hotspots</h4>
-                    <ol>
-                      {hotspotRows.map((row) => {
-                        const share = analysisTotalMs
-                          ? (row.timeMs / analysisTotalMs) * 100
-                          : 0
-
-                        return (
-                        <li key={row.label}>
-                          <button
-                            className={diagnosisSignalClass(share, 15, 8)}
-                            type="button"
-                            onClick={() => selectGroup(row.label)}
-                          >
-                            <span>
-                              {row.label}
-                              <small>{row.family}</small>
-                            </span>
-                            <strong>
-                              {row.timeMs.toFixed(1)} ms
-                              <small>{formatPercent(share)}</small>
-                            </strong>
-                          </button>
-                        </li>
-                        )
-                      })}
-                    </ol>
-                    <p>
-                      Top {hotspotRows.length} stages ={' '}
-                      {formatPercent(hotspotShare * 100)} of inference time
-                    </p>
-                  </article>
-
-                  <article className="diagnosis-card diagnosis-card-family">
-                    <h4>Where Time Goes</h4>
-                    <ol>
-                      {familyRows.map((row) => {
-                        const share = analysisTotalMs
-                          ? (row.timeMs / analysisTotalMs) * 100
-                          : 0
-
-                        return (
-                        <li
-                          className={diagnosisSignalClass(share, 40, 20)}
-                          key={row.family}
-                        >
-                          <span>
-                            {familyDisplayName(row.family)}
-                            {familyContext(row.family) ? (
-                              <small>{familyContext(row.family)}</small>
-                            ) : null}
-                          </span>
-                          <strong>{row.timeMs.toFixed(1)} ms</strong>
-                          <em>{formatPercent(share)}</em>
-                        </li>
-                        )
-                      })}
-                    </ol>
-                    {dominantFamily ? (
-                      <p>
-                        Focus optimization effort on{' '}
-                        {familyDisplayName(dominantFamily.family)} (
-                        {formatPercent(dominantFamilyShare)}).
-                      </p>
-                    ) : null}
-                  </article>
-
-                  <article className="diagnosis-card diagnosis-card-cost">
-                    <h4>Disproportionate Time</h4>
-                    <ol>
-                      {costRuntimeRows.length ? (
-                        costRuntimeRows.map((row, index) => (
-                          <li key={row.label}>
-                            <button
-                              className={index === 0 ? 'signal-warm' : ''}
-                              type="button"
-                              onClick={() => selectGroup(row.label)}
-                            >
-                              <span>
-                                {row.label}
-                                <small>
-                                  {formatFlops(row.stats.flops)} /{' '}
-                                  {row.timeMs.toFixed(1)} ms
-                                </small>
-                              </span>
-                              <strong>{formatThroughput(row.stats.flops, row.timeMs)}</strong>
-                            </button>
-                          </li>
-                        ))
-                      ) : (
-                        <li>Run profile to compare estimated work with time.</li>
-                      )}
-                    </ol>
-                    <p>
-                      Work rate = estimated FLOPs ÷ measured time. Low rate:
-                      investigate dispatch, memory, or layout.
-                    </p>
-                  </article>
-
-                  <article className="diagnosis-card diagnosis-card-fragmentation">
-                    <h4>Tiny-op Swarm</h4>
-                    <ol>
-                      {smallOpCounts.slice(0, 4).map(([opType, count]) => (
-                        <li key={opType}>
-                          <span>{opType}</span>
-                          <strong>× {count}</strong>
-                          <em />
-                        </li>
-                      ))}
-                    </ol>
-                    <p>
-                      {smallOps.length} small operations ·{' '}
-                      {smallOpTimeMs.toFixed(1)} ms ·{' '}
-                      {formatPercent(
-                        analysisTotalMs
-                          ? (smallOpTimeMs / analysisTotalMs) * 100
-                          : 0,
-                      )}{' '}
-                      of inference
-                    </p>
-                    <p>Potential investigation: reduce tiny-op overhead.</p>
-                  </article>
-
-                  <article className="diagnosis-card diagnosis-card-tax">
-                    <h4>Data / Preprocess Tax</h4>
-                    <ol>
-                      <li
-                        className={diagnosisSignalClass(
-                          analysisTotalMs
-                            ? (dataMovementTimeMs / analysisTotalMs) * 100
-                            : 0,
-                          10,
-                          5,
-                        )}
-                      >
-                        <span>
-                          Data movement
-                          <small>Transpose / Reshape / Concat</small>
-                        </span>
-                        <strong>{dataMovementTimeMs.toFixed(1)} ms</strong>
-                        <em>
-                          {formatPercent(
-                            analysisTotalMs
-                              ? (dataMovementTimeMs / analysisTotalMs) * 100
-                              : 0,
-                          )}
-                        </em>
-                      </li>
-                      <li
-                        className={diagnosisSignalClass(preprocessShare, 10, 5)}
-                      >
-                        <span>
-                          Preprocessing
-                          <small>Sub / Div normalization</small>
-                        </span>
-                        <strong>
-                          {preprocessRow
-                            ? `${preprocessRow.timeMs.toFixed(1)} ms`
-                            : 'not reported'}
-                        </strong>
-                        <em>{formatPercent(preprocessShare)}</em>
-                      </li>
-                    </ol>
-                    <p>
-                      Data tensors touched: {formatBytes(dataMovementBytes)}.
-                      Action: remove layout conversions or fuse preprocessing.
-                    </p>
-                  </article>
-
-                  <article className="diagnosis-card diagnosis-card-stability">
-                    <h4>Stability / Coverage</h4>
-                    <ol>
-                      <li
-                        className={diagnosisSignalClass(
-                          instabilityPercent,
-                          8,
-                          3,
-                        )}
-                      >
-                        <span>
-                          Execution instability
-                          <small>{MEASURED_RUNS} measured runs</small>
-                        </span>
-                        <strong>
-                          ±{' '}
-                          {analysisDeviceRun.totalStdMs?.toFixed(2) ?? '0.00'} ms
-                        </strong>
-                        <em>{formatPercent(instabilityPercent)}</em>
-                      </li>
-                      <li>
-                        <span>
-                          Runtime overhead
-                          <small>Unmapped profiler time</small>
-                        </span>
-                        <strong>
-                          {runtimeOverheadRow
-                            ? `${runtimeOverheadRow.timeMs.toFixed(1)} ms`
-                            : '0.0 ms'}
-                        </strong>
-                        <em>
-                          {formatPercent(
-                            runtimeOverheadRow && analysisTotalMs
-                              ? (runtimeOverheadRow.timeMs / analysisTotalMs) *
-                                  100
-                              : 0,
-                          )}
-                        </em>
-                      </li>
-                    </ol>
-                    <p>
-                      Scaling and CPU/GPU comparison need separate benchmark
-                      runs.
-                    </p>
-                  </article>
-                </div>
-              </section>
-            ) : null}
-
-            {hasExecutionResults ? (
-            <div className="detail-column">
-            <aside
-              className={`layer-detail ${selectedGroup ? 'is-selected' : ''}`}
-              aria-label="Layer detail"
-            >
-              <div className="detail-preview">
-                <img
-                  src={featureMapUrl ?? '/sample.jpeg'}
-                  alt={featureMapUrl ? `${detailTitle} feature map` : 'Sample input'}
-                />
-              </div>
-              <div className="detail-copy">
-                <p className="detail-kicker">
-                  {selectedNode
-                    ? 'Selected layer'
-                    : selectedGroup
-                      ? 'Selected group'
-                      : 'Initial input'}
-                </p>
-                <h3>{detailTitle}</h3>
-                {inspectionMessage ? (
-                  <p className={`detail-note detail-note-${inspectionState}`}>
-                    {inspectionMessage}
-                  </p>
-                ) : null}
-              </div>
-
-              <div className="detail-section">
-                <h4>Layer name</h4>
-                <ul>
-                  <li>{detailLayerName}</li>
-                </ul>
-              </div>
-
-              <div className="detail-section">
-                <h4>Input shape</h4>
-                <ul>
-                  {selectedTensorInfo.inputs.map((input) => (
-                    <li key={input.name}>
-                      <span>{input.name}</span>
-                      <strong>{input.shape}</strong>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <div className="detail-section">
-                <h4>Output shape</h4>
-                <ul>
-                  {selectedTensorInfo.outputs.length ? (
-                    selectedTensorInfo.outputs.map((output) => (
-                      <li key={output.name}>
-                        <span>{output.name}</span>
-                        <strong>{output.shape}</strong>
-                      </li>
-                    ))
-                  ) : (
-                    <li>Select a layer or execution row.</li>
-                  )}
-                </ul>
-              </div>
-
-              <div className="detail-section">
-                <h4>Performance</h4>
-                <ul>
-                  {selectedReportedTimes.length ? (
-                    selectedReportedTimes.flatMap(([deviceId, time]) => {
-                      const run = deviceRuns.find(
-                        (deviceRun) => deviceRun.device.id === deviceId,
-                      )
-                      const stdMs = selectedTimeRow?.stds[deviceId]
-                      const totalMs = run?.totalMs ?? 0
-                      const share = totalMs ? (time / totalMs) * 100 : 0
-
-                      return [
-                        <li key={`${deviceId}-time`}>
-                          <span>Execution time</span>
-                          <strong>
-                            {time.toFixed(1)} ms
-                            {stdMs !== undefined
-                              ? ` (± ${stdMs.toFixed(2)})`
-                              : ''}
-                          </strong>
-                        </li>,
-                        <li key={`${deviceId}-share`}>
-                          <span>Share of inference</span>
-                          <strong>{share.toFixed(1)}%</strong>
-                        </li>,
-                        <li key={`${deviceId}-backend`}>
-                          <span>Backend</span>
-                          <strong>{run?.device.label ?? deviceId}</strong>
-                        </li>,
-                        <li key={`${deviceId}-source`}>
-                          <span>Source</span>
-                          <strong>ORT Profiler</strong>
-                        </li>,
-                      ]
-                    })
-                  ) : selectedTimeRow ? (
-                    <>
-                      <li>fused into another runtime kernel</li>
-                      <li>
-                        <span>Source</span>
-                        <strong>ORT Profiler</strong>
-                      </li>
-                    </>
-                  ) : (
-                    <li>Execute, then select a Gantt row.</li>
-                  )}
-                </ul>
-              </div>
-
-              <div className="detail-section">
-                <h4>Operator</h4>
-                <ul>
-                  <li>
-                    <span>Type</span>
-                    <strong>
-                      {selectedGroup
-                        ? Array.from(
-                            new Set(selectedGroup.nodes.map((node) => node.opType)),
-                          ).join(', ')
-                        : 'Input'}
-                    </strong>
-                  </li>
-                  <li>
-                    <span>Parameters</span>
-                    <strong>
-                      {formatInteger(selectedStats.parameters)}
-                      {selectedStats.graphConstants ? (
-                        <small>
-                          + {formatInteger(selectedStats.graphConstants)} graph constants
-                        </small>
-                      ) : null}
-                    </strong>
-                  </li>
-                  <li>
-                    <span>Estimated FLOPs</span>
-                    <strong>{formatFlops(selectedStats.flops)}</strong>
-                  </li>
-                  <li>
-                    <span>Input tensor size</span>
-                    <strong>{formatBytes(selectedStats.inputBytes)}</strong>
-                  </li>
-                  <li>
-                    <span>Output tensor size</span>
-                    <strong>{formatBytes(selectedStats.outputBytes)}</strong>
-                  </li>
-                  <li>
-                    <span>Source</span>
-                    <strong>ONNX Graph</strong>
-                  </li>
-                </ul>
-              </div>
-            </aside>
-
-          {hasExecutionResults ? (
-            <section className="rewrite-lab" aria-label="Exact graph rewrites">
-              <div className="rewrite-lab-header">
-                <span>Deterministic Rewrite Check</span>
-                <strong>
-                  {rewriteOpportunities.length
-                    ? `${rewriteOpportunities.length} rewrite candidate${rewriteOpportunities.length === 1 ? '' : 's'}`
-                    : 'No rewrite candidates found'}
-                </strong>
-              </div>
-
-              {rewriteOpportunities.length ? (
-                <div className="rewrite-list">
-                  {rewriteOpportunities.map((item) => (
-                    <article key={item.id}>
-                      <div>
-                        <strong>{item.title}</strong>
-                        <span>{item.detail}</span>
-                      </div>
-                      <em>{item.impact}</em>
-                    </article>
-                  ))}
-                </div>
-              ) : (
-                <p>Current graph has no obvious no-op or foldable patterns.</p>
-              )}
-            </section>
-          ) : null}
-            </div>
-            ) : null}
-          </div>
-
-          {hasExecutionResults ? (
-            <section className="deterministic-lab" aria-label="Deterministic rewrite lab">
-              <div className="deterministic-lab-header">
-                <div>
-                  <span>GRAPH LAB</span>
-                  <strong>Deterministic rewrite experiment</strong>
-                </div>
-                <div className="deterministic-lab-actions">
-                  <button
-                    type="button"
-                    disabled={!editableRewriteOpportunities.length || rewriteLabState === 'updating' || rewriteLabState === 'running'}
-                    onClick={() => {
-                      const allIds = editableRewriteOpportunities.map((item) => item.id)
-                      const allStaged = allIds.every((id) =>
-                        stagedRewriteIds.includes(id),
-                      )
-
-                      setStagedRewriteIds(allStaged ? [] : allIds)
-                      setEditedModelBytes(null)
-                      setRewriteComparison(null)
-                      setSkippedRewriteIds([])
-                      setAppliedRewriteIds([])
-                      setRewriteLabState('idle')
-                      setRewriteLabMessage(
-                        allStaged
-                          ? 'No candidates staged.'
-                          : 'All editable candidates staged.',
-                      )
-                    }}
-                  >
-                    {editableRewriteOpportunities.length &&
-                    editableRewriteOpportunities.every((item) =>
-                      stagedRewriteIds.includes(item.id),
-                    )
-                      ? 'Clear'
-                      : 'Stage All'}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!stagedRewriteIds.length || rewriteLabState === 'updating' || rewriteLabState === 'running'}
-                    onClick={updateDeterministicGraph}
-                  >
-                    {rewriteLabState === 'updating' ? 'Updating' : 'Update Graph'}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!editedModelBytes || rewriteLabState === 'running'}
-                    onClick={executeRewriteComparison}
-                  >
-                    {rewriteLabState === 'running' ? 'Running' : 'Execute & Compare'}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!editedModelBytes || rewriteLabState === 'running'}
-                    onClick={exportUpdatedOnnx}
-                  >
-                    Export ONNX
-                  </button>
-                </div>
-              </div>
-
-              <div className="deterministic-lab-summary">
-                <div>
-                  <strong>{rewriteOpportunities.length}</strong>
-                  <span>detected</span>
-                </div>
-                <div>
-                  <strong>{editableRewriteOpportunities.length}</strong>
-                  <span>editable</span>
-                </div>
-                <div>
-                  <strong>{stagedRewriteItems.length}</strong>
-                  <span>staged</span>
-                </div>
-                <div>
-                  <strong>{editedModelBytes ? 'ready' : 'pending'}</strong>
-                  <span>updated graph</span>
-                </div>
-              </div>
-
-              <p className={`deterministic-lab-message deterministic-lab-message-${rewriteLabState}`}>
-                {rewriteLabMessage}
-              </p>
-
-              {editedGraph ? (
-                <section className="updated-graph-preview" aria-label="Updated graph preview">
-                  <div className="updated-graph-header">
-                    <div>
-                      <span>Updated Graph Preview</span>
-                      <strong>Changed ops highlighted</strong>
-                    </div>
-                    <em>{appliedRewriteIds.length} applied edits</em>
-                  </div>
-                  <div className="updated-graph-strip">
-                    {groupGraphNodes(editedGraph.nodes)
-                      .slice(0, 28)
-                      .map((group, index) => {
-                        const label = graphGroupLabel(group)
-                        const hasChangedNode = group.nodes.some(
-                          (node) =>
-                            node.opType === 'Gemm' ||
-                            appliedRewriteIds.includes(node.id),
-                        )
-
-                        return (
-                          <article
-                            className={hasChangedNode ? 'is-changed' : ''}
-                            key={`${label}-${index}`}
-                          >
-                            <strong>{label}</strong>
-                            <span>
-                              {Array.from(
-                                new Set(group.nodes.map((node) => node.opType)),
-                              ).join(', ')}
-                            </span>
-                          </article>
-                        )
-                      })}
-                  </div>
-                </section>
-              ) : null}
-
-              {rewriteProgress ? (
-                <div className="benchmark-progress deterministic-lab-progress">
-                  <div>
-                    <span>{rewriteProgress.label}</span>
-                    <strong>
-                      {rewriteProgress.current}/{rewriteProgress.total}
-                    </strong>
-                  </div>
-                  <span className="progress-track">
-                    <span
-                      className="progress-fill"
-                      style={{
-                        width: `${Math.min(
-                          100,
-                          (rewriteProgress.current / rewriteProgress.total) * 100,
-                        )}%`,
-                      }}
-                    />
-                  </span>
-                </div>
-              ) : null}
-
-              <div className="deterministic-lab-list">
-                {rewriteOpportunities.length ? (
-                  rewriteOpportunities.map((item) => {
-                    const isStaged = stagedRewriteIds.includes(item.id)
-                    const isSkipped = skippedRewriteIds.includes(item.id)
-
-                    return (
-                      <article
-                        className={`${isStaged ? 'is-staged' : ''} ${
-                          !item.editable ? 'is-locked' : ''
-                        } ${isSkipped ? 'is-skipped' : ''}`}
-                        key={item.id}
-                      >
-                        <div>
-                          <strong>{item.title}</strong>
-                          <span>
-                            {item.detail}
-                            {item.reason ? ` · ${item.reason}` : ''}
-                            {isSkipped ? ' · skipped during update' : ''}
-                          </span>
-                        </div>
-                        <em>{item.impact}</em>
-                        <button
-                          type="button"
-                          disabled={
-                            !item.editable ||
-                            rewriteLabState === 'updating' ||
-                            rewriteLabState === 'running'
-                          }
-                          onClick={() => {
-                            setStagedRewriteIds((ids) =>
-                              ids.includes(item.id)
-                                ? ids.filter((id) => id !== item.id)
-                                : [...ids, item.id],
-                            )
-                            setEditedModelBytes(null)
-                            setRewriteComparison(null)
-                            setSkippedRewriteIds([])
-                            setAppliedRewriteIds([])
-                            setRewriteLabState('idle')
-                            setRewriteLabMessage('Candidate staging updated.')
-                          }}
-                        >
-                          {!item.editable ? 'Locked' : isStaged ? 'Staged' : 'Stage'}
-                        </button>
-                      </article>
-                    )
-                  })
-                ) : (
-                  <p>No deterministic candidates found in this graph.</p>
-                )}
-              </div>
-
-              {rewriteComparison ? (
-                <div className="deterministic-comparison">
-                  {(() => {
-                    const deltaMs =
-                      rewriteComparison.baselineMs - rewriteComparison.variantMs
-                    const improvementPercent =
-                      (deltaMs / rewriteComparison.baselineMs) * 100
-                    const p95DeltaMs =
-                      rewriteComparison.baselineP95Ms -
-                      rewriteComparison.variantP95Ms
-                    const baselineThroughput =
-                      1000 / rewriteComparison.baselineMs
-                    const variantThroughput =
-                      1000 / rewriteComparison.variantMs
-                    const throughputDeltaPercent =
-                      ((variantThroughput - baselineThroughput) /
-                        baselineThroughput) *
-                      100
-                    const thousandSavingsMs = deltaMs * 1000
-                    const statDelta = (
-                      key: keyof NonNullable<typeof editedModelStats>,
-                    ) => (editedModelStats ? editedModelStats[key] - modelStats[key] : 0)
-
-                    return (
-                      <>
-                        <div className="comparison-head">
-                          <span>EXPERIMENT RESULT</span>
-                          <strong>{rewriteComparison.deviceLabel}</strong>
-                        </div>
-                        <div className="comparison-total">
-                          <strong>
-                            {rewriteComparison.baselineMs.toFixed(1)} ms →{' '}
-                            {rewriteComparison.variantMs.toFixed(1)} ms
-                          </strong>
-                          <span>{formatPercent(improvementPercent)}</span>
-                        </div>
-
-                        <div className="comparison-breakdown">
-                          <section>
-                            <h4>Latency Math</h4>
-                            <dl>
-                              <div>
-                                <dt>Per inference</dt>
-                                <dd>{deltaMs.toFixed(2)} ms saved</dd>
-                              </div>
-                              <div>
-                                <dt>At 1,000 inferences</dt>
-                                <dd>{thousandSavingsMs.toFixed(0)} ms saved</dd>
-                              </div>
-                              <div>
-                                <dt>Throughput</dt>
-                                <dd>
-                                  {baselineThroughput.toFixed(1)} →{' '}
-                                  {variantThroughput.toFixed(1)} infer/sec (
-                                  {formatPercent(throughputDeltaPercent)})
-                                </dd>
-                              </div>
-                            </dl>
-                          </section>
-
-                          <section>
-                            <h4>P95 / Noise</h4>
-                            <dl>
-                              <div>
-                                <dt>P95 latency</dt>
-                                <dd>
-                                  {rewriteComparison.baselineP95Ms.toFixed(2)} →{' '}
-                                  {rewriteComparison.variantP95Ms.toFixed(2)} ms
-                                </dd>
-                              </div>
-                              <div>
-                                <dt>P95 delta</dt>
-                                <dd>{p95DeltaMs.toFixed(2)} ms</dd>
-                              </div>
-                              <div>
-                                <dt>Std dev</dt>
-                                <dd>
-                                  ±{rewriteComparison.baselineStdMs.toFixed(2)} → ±
-                                  {rewriteComparison.variantStdMs.toFixed(2)} ms
-                                </dd>
-                              </div>
-                            </dl>
-                          </section>
-
-                          <section>
-                            <h4>Graph Delta</h4>
-                            <dl>
-                              <div>
-                                <dt>FLOPs</dt>
-                                <dd>{formatSignedFlops(statDelta('flops'))}</dd>
-                              </div>
-                              <div>
-                                <dt>Parameters</dt>
-                                <dd>{formatSignedInteger(statDelta('parameters'))}</dd>
-                              </div>
-                              <div>
-                                <dt>Input bytes</dt>
-                                <dd>{formatSignedBytes(statDelta('inputBytes'))}</dd>
-                              </div>
-                              <div>
-                                <dt>Output bytes</dt>
-                                <dd>{formatSignedBytes(statDelta('outputBytes'))}</dd>
-                              </div>
-                            </dl>
-                          </section>
-                        </div>
-                      </>
-                    )
-                  })()}
-                </div>
-              ) : null}
-            </section>
-          ) : null}
-
-          </div>
-        </div>
-        ) : null}
-      </section>
-    </main>
-  )
-  */
 }
 
 export default App

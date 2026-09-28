@@ -663,6 +663,22 @@
         background: color-mix(in srgb, var(--panel) 92%, white);
       }
 
+      .rewrite-panel {
+        overflow: hidden;
+      }
+
+      .rewrite-scroll {
+        max-height: 214px;
+        overflow-y: auto;
+      }
+
+      .rewrite-scroll .table thead {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        background: color-mix(in srgb, var(--panel) 94%, white);
+      }
+
       .table {
         width: 100%;
         border-collapse: collapse;
@@ -711,6 +727,60 @@
         color: var(--muted);
       }
 
+      .status-lock {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        justify-content: flex-start;
+      }
+
+      .info-dot {
+        position: relative;
+        width: 18px;
+        height: 18px;
+        display: inline-grid;
+        place-items: center;
+        border: 1px solid color-mix(in srgb, var(--blue) 46%, var(--line));
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--blue-soft) 72%, var(--panel));
+        color: var(--blue);
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 11px;
+        font-weight: 950;
+        cursor: help;
+      }
+
+      .info-dot::after {
+        content: attr(data-tooltip);
+        position: absolute;
+        right: 0;
+        bottom: calc(100% + 8px);
+        width: 220px;
+        padding: 8px 9px;
+        border: 1px solid color-mix(in srgb, var(--blue) 34%, var(--line));
+        border-radius: 6px;
+        background: #ffffff;
+        box-shadow: 0 12px 28px rgba(19, 35, 66, 0.14);
+        color: var(--ink);
+        font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+        font-size: 11px;
+        font-weight: 650;
+        line-height: 1.35;
+        opacity: 0;
+        pointer-events: none;
+        text-align: left;
+        text-transform: none;
+        transform: translateY(4px);
+        transition: opacity 140ms ease, transform 140ms ease;
+        white-space: normal;
+      }
+
+      .info-dot:hover::after,
+      .info-dot:focus-visible::after {
+        opacity: 1;
+        transform: translateY(0);
+      }
+
       .timing-summary {
         min-height: 28px;
         padding: 0 10px;
@@ -743,6 +813,81 @@
         align-items: center;
       }
 
+      .ops-preview {
+        display: grid;
+        gap: 10px;
+        padding: 12px;
+        border: 1px solid color-mix(in srgb, var(--blue-2) 20%, var(--line));
+        border-radius: 8px;
+        background: color-mix(in srgb, var(--panel) 92%, white);
+      }
+
+      .ops-preview-head {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 10px;
+        align-items: baseline;
+      }
+
+      .ops-preview-head h3 {
+        margin: 0;
+        color: var(--ink);
+        font-size: 13px;
+      }
+
+      .ops-preview-head span {
+        color: var(--muted);
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 10px;
+        font-weight: 900;
+        text-transform: uppercase;
+      }
+
+      .ops-strip {
+        display: flex;
+        gap: 6px;
+        overflow-x: auto;
+        padding-bottom: 2px;
+      }
+
+      .mini-op {
+        position: relative;
+        flex: 0 0 auto;
+        min-width: 54px;
+        min-height: 30px;
+        display: grid;
+        place-items: center;
+        padding: 0 8px;
+        border: 1px solid color-mix(in srgb, var(--blue-2) 22%, var(--line));
+        border-radius: 5px;
+        background: #eef5ff;
+        color: var(--ink);
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 10px;
+        font-weight: 900;
+        text-transform: lowercase;
+      }
+
+      .mini-op::after {
+        content: "";
+        position: absolute;
+        left: 100%;
+        top: 50%;
+        width: 6px;
+        height: 1px;
+        background: color-mix(in srgb, var(--blue-2) 34%, var(--line));
+      }
+
+      .mini-op:last-child::after {
+        display: none;
+      }
+
+      .mini-op.changed {
+        border-color: color-mix(in srgb, var(--blue) 42%, var(--line));
+        background: color-mix(in srgb, var(--blue-soft) 82%, white);
+        color: var(--blue);
+      }
+
       .result-placeholder {
         display: grid;
         place-items: center;
@@ -752,6 +897,107 @@
         color: var(--muted);
         background: color-mix(in srgb, var(--panel) 78%, white);
         text-align: center;
+      }
+
+      .experiment-result {
+        display: grid;
+        gap: 12px;
+        padding: 14px;
+        border: 1px solid color-mix(in srgb, var(--blue-2) 26%, var(--line));
+        border-top: 4px solid var(--blue);
+        border-radius: 8px;
+        background:
+          linear-gradient(180deg, color-mix(in srgb, var(--blue-soft) 58%, transparent), transparent 170px),
+          color-mix(in srgb, var(--panel) 92%, white);
+      }
+
+      .result-head,
+      .result-total {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 12px;
+        align-items: center;
+      }
+
+      .result-head span {
+        color: var(--blue);
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 10px;
+        font-weight: 950;
+        text-transform: uppercase;
+      }
+
+      .result-head strong {
+        color: var(--ink);
+        font-size: 13px;
+      }
+
+      .result-total strong {
+        color: var(--ink);
+        font-size: 22px;
+      }
+
+      .result-total span {
+        color: var(--blue);
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 14px;
+        font-weight: 950;
+      }
+
+      .result-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px;
+      }
+
+      .result-grid section {
+        min-width: 0;
+        padding: 10px;
+        border: 1px solid color-mix(in srgb, var(--blue-2) 16%, var(--line));
+        border-radius: 6px;
+        background: rgba(255, 255, 255, 0.7);
+      }
+
+      .result-grid h4 {
+        margin: 0 0 8px;
+        color: var(--blue);
+        font-size: 10px;
+        font-weight: 950;
+        text-transform: uppercase;
+      }
+
+      .result-grid dl {
+        display: grid;
+        gap: 6px;
+        margin: 0;
+      }
+
+      .result-grid div {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 8px;
+        align-items: baseline;
+      }
+
+      .result-grid dt,
+      .result-grid dd {
+        min-width: 0;
+        margin: 0;
+        font-size: 11px;
+      }
+
+      .result-grid dt {
+        overflow: hidden;
+        color: var(--muted);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .result-grid dd {
+        color: var(--ink);
+        font-weight: 900;
+        text-align: right;
+        white-space: nowrap;
       }
 
       @media (max-width: 1100px) {
@@ -766,6 +1012,10 @@
         }
 
         .topbar {
+          grid-template-columns: 1fr;
+        }
+
+        .result-grid {
           grid-template-columns: 1fr;
         }
 
@@ -935,8 +1185,6 @@
         </div>
       </section>
 
-      <button class="button lab lab-entry">Go to Workbench</button>
-
       <section class="workspace lab-page" aria-label="Lab workspace">
         <section class="panel lab-shell">
           <div class="lab-title">
@@ -945,9 +1193,6 @@
               <p>Stage deterministic graph edits, inspect the rewritten path, and compare the updated model before export.</p>
             </div>
             <div class="lab-actions">
-              <button class="button">Back</button>
-              <button class="button lab">Stage All</button>
-              <button class="button lab">Update Graph</button>
               <button class="button lab">Execute & Compare</button>
               <button class="button" disabled>Export ONNX</button>
             </div>
@@ -959,63 +1204,102 @@
                 <div>
                   <h3>Editable rewrites</h3>
                 </div>
-                <span class="badge editable">12 editable</span>
+                <div class="toolbar">
+                  <span class="badge editable">12 editable</span>
+                  <button class="button lab">Stage All</button>
+                  <button class="button lab">Update Graph</button>
+                </div>
               </div>
-              <table class="table">
-                <thead>
-                  <tr>
-                    <th>Rewrite</th>
-                    <th>Path</th>
-                    <th>Status</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td>Remove Dropout</td>
-                    <td>Dropout408</td>
-                    <td><span class="badge editable">editable</span></td>
-                    <td><button class="button lab">Stage</button></td>
-                  </tr>
-                  <tr>
-                    <td>MatMul + Add → Gemm</td>
-                    <td>Times690 + Plus692</td>
-                    <td><span class="badge editable">editable</span></td>
-                    <td><button class="button lab">Stage</button></td>
-                  </tr>
-                  <tr>
-                    <td>Conv + Add</td>
-                    <td>Convolution362 + Plus364</td>
-                    <td><span class="badge locked">locked</span></td>
-                    <td><button class="button" disabled>Locked</button></td>
-                  </tr>
-                </tbody>
-              </table>
+              <div class="rewrite-scroll">
+                <table class="table">
+                  <thead>
+                    <tr>
+                      <th>Rewrite</th>
+                      <th>Path</th>
+                      <th>Status</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>Remove Dropout</td>
+                      <td>Dropout408</td>
+                      <td><span class="badge editable">editable</span></td>
+                      <td><button class="button lab">Stage</button></td>
+                    </tr>
+                    <tr>
+                      <td>MatMul + Add → Gemm</td>
+                      <td>Times690 + Plus692</td>
+                      <td><span class="badge editable">editable</span></td>
+                      <td><button class="button lab">Stage</button></td>
+                    </tr>
+                    <tr>
+                      <td>Conv + Add</td>
+                      <td>Convolution362 + Plus364</td>
+                      <td>
+                        <span class="status-lock">
+                          <span class="badge locked">locked</span>
+                          <span class="info-dot" tabindex="0" data-tooltip="This rewrite is locked because the Add bias is broadcast-shaped. Conv bias folding requires a one-dimensional output-channel bias.">i</span>
+                        </span>
+                      </td>
+                      <td><button class="button" disabled>Locked</button></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
             </section>
 
             <section class="updated-graph">
-              <div class="panel updated-canvas">
-                <div class="panel-head" style="padding:0 0 10px;border:0">
-                  <div>
-                    <h3>Changed ops highlighted</h3>
-                  </div>
-                  <span class="badge editable">ready after update</span>
+              <div class="ops-preview">
+                <div class="ops-preview-head">
+                  <h3>Changed ops highlighted</h3>
+                  <span>minimal graph preview</span>
                 </div>
-                <div class="updated-flow">
-                  <div class="graph-op"><strong>Input</strong><span>Input3</span></div>
-                  <div class="graph-op"><strong>Conv</strong><span>Convolution362</span></div>
-                  <div class="graph-op changed"><strong>Dropout removed</strong><span>rewired</span></div>
-                  <div class="graph-op"><strong>MatMul</strong><span>Times656</span></div>
-                  <div class="graph-op changed"><strong>Gemm</strong><span>Times690 + Plus692</span></div>
-                  <div class="graph-op"><strong>Relu</strong><span>ReLU670</span></div>
-                  <div class="graph-op"><strong>Output</strong><span>Plus692</span></div>
+                <div class="ops-strip">
+                  <div class="mini-op">input</div>
+                  <div class="mini-op">conv</div>
+                  <div class="mini-op changed">dropout</div>
+                  <div class="mini-op">matmul</div>
+                  <div class="mini-op changed">gemm</div>
+                  <div class="mini-op">relu</div>
+                  <div class="mini-op">output</div>
                 </div>
               </div>
 
-              <div class="result-placeholder">
-                <div>
-                  <strong>Experiment result appears here after Execute & Compare.</strong>
-                  <p class="muted">No result card is shown before the comparison exists.</p>
+              <div class="experiment-result">
+                <div class="result-head">
+                  <span>Experiment result</span>
+                  <strong>Apple M baseline comparison</strong>
+                </div>
+                <div class="result-total">
+                  <strong>7.7 ms → 6.8 ms</strong>
+                  <span>11.7% faster</span>
+                </div>
+                <div class="result-grid">
+                  <section>
+                    <h4>Latency</h4>
+                    <dl>
+                      <div><dt>Per inference</dt><dd>0.9 ms saved</dd></div>
+                      <div><dt>P95 latency</dt><dd>8.4 → 7.2 ms</dd></div>
+                      <div><dt>Throughput</dt><dd>129.9 → 147.1/s</dd></div>
+                    </dl>
+                  </section>
+                  <section>
+                    <h4>Applied edits</h4>
+                    <dl>
+                      <div><dt>Dropout removal</dt><dd>applied</dd></div>
+                      <div><dt>MatMul + Add</dt><dd>Gemm</dd></div>
+                      <div><dt>Skipped</dt><dd>0</dd></div>
+                    </dl>
+                  </section>
+                  <section>
+                    <h4>Graph delta</h4>
+                    <dl>
+                      <div><dt>Operators</dt><dd>83 → 81</dd></div>
+                      <div><dt>FLOPs</dt><dd>-2.4M</dd></div>
+                      <div><dt>Parameters</dt><dd>unchanged</dd></div>
+                    </dl>
+                  </section>
                 </div>
               </div>
             </section>

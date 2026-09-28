@@ -1542,326 +1542,6 @@
   white-space: nowrap;
 }
 
-.deterministic-lab {
-  --lab-accent: #00a99d;
-  --lab-panel: color-mix(in srgb, var(--lab-accent) 8%, var(--panel));
-
-  display: grid;
-  gap: 10px;
-  margin-top: 14px;
-  padding: 13px;
-  border: 2px solid color-mix(in srgb, var(--lab-accent) 62%, var(--text-h));
-  border-top-width: 6px;
-  border-radius: 4px;
-  background:
-    linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--lab-accent) 12%, var(--panel)),
-      color-mix(in srgb, var(--panel) 91%, var(--bg)) 180px
-    );
-  box-shadow:
-    6px 6px 0 color-mix(in srgb, var(--lab-accent) 14%, var(--shadow-block)),
-    0 0 0 3px color-mix(in srgb, var(--lab-accent) 12%, transparent);
-  font-family: var(--mono);
-}
-
-.deterministic-lab-header,
-.deterministic-lab-list article,
-.comparison-head,
-.comparison-total {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 10px;
-  align-items: center;
-}
-
-.deterministic-lab-header span,
-.comparison-head span {
-  color: var(--lab-accent);
-  font-size: 10px;
-  font-weight: 950;
-  text-transform: uppercase;
-}
-
-.deterministic-lab-header strong,
-.comparison-head strong {
-  color: var(--text-h);
-  font-size: 13px;
-}
-
-.deterministic-lab-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  justify-content: flex-end;
-  padding: 6px;
-  border: 1px solid color-mix(in srgb, var(--lab-accent) 32%, var(--border-strong));
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--lab-accent) 10%, var(--panel));
-}
-
-.deterministic-lab button {
-  min-height: 28px;
-  padding: 5px 9px;
-  border: 1px solid color-mix(in srgb, var(--lab-accent) 58%, var(--text-h));
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--lab-accent) 11%, var(--panel));
-  color: var(--text-h);
-  font-family: var(--mono);
-  font-size: 10px;
-  font-weight: 950;
-  cursor: pointer;
-}
-
-.deterministic-lab button:disabled {
-  cursor: not-allowed;
-  opacity: 0.48;
-}
-
-.updated-graph-strip {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(112px, 1fr);
-  gap: 8px;
-  overflow-x: auto;
-  padding-bottom: 4px;
-}
-
-.updated-graph-strip article {
-  min-height: 58px;
-  display: grid;
-  align-content: center;
-  gap: 3px;
-  padding: 7px;
-  border: 1px solid var(--border-strong);
-  border-radius: 3px;
-  background: var(--panel);
-}
-
-.updated-graph-strip article.is-changed {
-  border-color: color-mix(in srgb, var(--accent) 70%, var(--text-h));
-  background: var(--accent-soft);
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 20%, transparent);
-}
-
-.updated-graph-strip strong,
-.updated-graph-strip span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.updated-graph-strip strong {
-  color: var(--text-h);
-  font-size: 10px;
-}
-
-.updated-graph-strip span {
-  color: var(--text);
-  font-size: 9px;
-}
-
-.deterministic-lab-summary {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.deterministic-lab-summary div {
-  min-width: 0;
-  display: grid;
-  gap: 1px;
-  padding: 7px;
-  border: 1px solid color-mix(in srgb, var(--lab-accent) 28%, var(--border-strong));
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--panel) 84%, var(--bg));
-}
-
-.deterministic-lab-summary strong {
-  overflow: hidden;
-  color: var(--text-h);
-  font-size: 15px;
-  line-height: 1;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.deterministic-lab-summary span,
-.deterministic-lab-message {
-  color: var(--text);
-  font-size: 10px;
-  font-weight: 850;
-  text-transform: uppercase;
-}
-
-.deterministic-lab-message {
-  margin: 0;
-  padding: 7px 8px;
-  border: 1px solid color-mix(in srgb, var(--lab-accent) 24%, var(--border-strong));
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--panel) 86%, var(--bg));
-  line-height: 1.35;
-  text-transform: none;
-}
-
-.deterministic-lab-message-error {
-  border-color: color-mix(in srgb, var(--accent) 46%, var(--border-strong));
-  background: color-mix(in srgb, var(--accent-soft) 60%, var(--panel));
-}
-
-.deterministic-lab-progress .progress-fill {
-  background: linear-gradient(90deg, var(--lab-accent), var(--accent));
-}
-
-.deterministic-lab-list {
-  display: grid;
-  gap: 6px;
-}
-
-.deterministic-lab-list article {
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  padding: 8px;
-  border: 1px solid color-mix(in srgb, var(--lab-accent) 24%, var(--border-strong));
-  border-left: 4px solid color-mix(in srgb, var(--text-h) 48%, var(--panel));
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--panel) 87%, var(--bg));
-}
-
-.deterministic-lab-list article.is-staged {
-  border-left-color: var(--lab-accent);
-  background: color-mix(in srgb, var(--lab-accent) 13%, var(--panel));
-}
-
-.deterministic-lab-list article.is-locked {
-  border-left-color: color-mix(in srgb, var(--text) 45%, var(--panel));
-  opacity: 0.72;
-}
-
-.deterministic-lab-list article.is-skipped {
-  border-color: color-mix(in srgb, var(--accent) 38%, var(--border-strong));
-  background: color-mix(in srgb, var(--accent-soft) 48%, var(--panel));
-}
-
-.deterministic-lab-list div {
-  min-width: 0;
-  display: grid;
-  gap: 2px;
-}
-
-.deterministic-lab-list strong {
-  overflow: hidden;
-  color: var(--text-h);
-  font-size: 11px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.deterministic-lab-list span,
-.deterministic-lab-list em {
-  overflow: hidden;
-  color: var(--text);
-  font-size: 10px;
-  font-style: normal;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.deterministic-comparison {
-  display: grid;
-  gap: 8px;
-  padding: 12px;
-  border: 1px solid color-mix(in srgb, var(--lab-accent) 42%, var(--text-h));
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--lab-accent) 11%, var(--panel));
-}
-
-.comparison-total strong {
-  color: var(--text-h);
-  font-size: 19px;
-}
-
-.comparison-total span {
-  color: var(--lab-accent);
-  font-size: 12px;
-  font-weight: 950;
-}
-
-.comparison-breakdown {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.comparison-breakdown section {
-  min-width: 0;
-  padding: 9px;
-  border: 1px solid color-mix(in srgb, var(--lab-accent) 24%, var(--border-strong));
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--panel) 86%, var(--bg));
-}
-
-.comparison-breakdown h4 {
-  margin: 0 0 7px;
-  color: var(--lab-accent);
-  font-size: 10px;
-  font-weight: 950;
-  text-transform: uppercase;
-}
-
-.comparison-breakdown dl {
-  display: grid;
-  gap: 6px;
-  margin: 0;
-}
-
-.comparison-breakdown div {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px;
-  align-items: baseline;
-}
-
-.comparison-breakdown dt,
-.comparison-breakdown dd {
-  min-width: 0;
-  margin: 0;
-  font-size: 10px;
-}
-
-.comparison-breakdown dt {
-  overflow: hidden;
-  color: var(--text);
-  font-weight: 850;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.comparison-breakdown dd {
-  color: var(--text-h);
-  font-weight: 950;
-  text-align: right;
-}
-
-.deterministic-comparison table {
-  width: 100%;
-  border-collapse: collapse;
-  color: var(--text);
-  font-size: 10px;
-}
-
-.deterministic-comparison th,
-.deterministic-comparison td {
-  padding: 6px 0;
-  border-top: 1px solid color-mix(in srgb, var(--lab-accent) 20%, var(--border-strong));
-  text-align: left;
-}
-
-.deterministic-comparison td {
-  color: var(--text-h);
-  font-weight: 900;
-  text-align: right;
-}
-
 .detail-section {
   display: grid;
   gap: 6px;
@@ -2070,130 +1750,6 @@
   border-top: 0;
   border-radius: 0 0 6px 6px;
   margin-top: 8px;
-}
-
-.execution-panel {
-  border-color: color-mix(in srgb, #00a99d 42%, var(--text-h));
-  border-top-color: color-mix(in srgb, #00a99d 68%, var(--text-h));
-  background:
-    linear-gradient(180deg, color-mix(in srgb, #00a99d 7%, transparent), transparent 180px),
-    var(--panel);
-}
-
-.deterministic-lab {
-  position: relative;
-  overflow: hidden;
-}
-
-.deterministic-lab::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto;
-  height: 34px;
-  pointer-events: none;
-  background:
-    linear-gradient(90deg, color-mix(in srgb, var(--lab-accent) 28%, transparent), transparent 70%),
-    repeating-linear-gradient(
-      90deg,
-      color-mix(in srgb, var(--lab-accent) 18%, transparent) 0 8px,
-      transparent 8px 16px
-    );
-}
-
-.deterministic-lab > * {
-  position: relative;
-}
-
-.deterministic-lab-header {
-  padding-bottom: 8px;
-  border-bottom: 1px solid color-mix(in srgb, var(--lab-accent) 28%, var(--border-strong));
-}
-
-.deterministic-lab-actions {
-  align-items: center;
-  padding: 6px;
-  border: 1px solid color-mix(in srgb, var(--lab-accent) 42%, var(--border-strong));
-  border-radius: 5px;
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--lab-accent) 14%, var(--panel)), var(--panel));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lab-accent) 12%, transparent);
-}
-
-.updated-graph-preview {
-  display: grid;
-  gap: 8px;
-  padding: 10px;
-  border: 1px solid color-mix(in srgb, var(--lab-accent) 52%, var(--text-h));
-  border-left-width: 5px;
-  border-radius: 5px;
-  background:
-    linear-gradient(90deg, color-mix(in srgb, var(--lab-accent) 9%, transparent), transparent 58%),
-    color-mix(in srgb, var(--panel) 82%, white);
-}
-
-.updated-graph-header {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 10px;
-  align-items: baseline;
-}
-
-.updated-graph-header span {
-  color: var(--lab-accent);
-  font-size: 10px;
-  font-weight: 950;
-  text-transform: uppercase;
-}
-
-.updated-graph-header strong,
-.updated-graph-header em {
-  color: var(--text-h);
-  font-size: 12px;
-  font-style: normal;
-}
-
-.updated-graph-strip {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(112px, 1fr);
-  gap: 8px;
-  overflow-x: auto;
-  padding-bottom: 4px;
-}
-
-.updated-graph-strip article {
-  min-height: 58px;
-  display: grid;
-  align-content: center;
-  gap: 3px;
-  padding: 7px;
-  border: 1px solid var(--border-strong);
-  border-radius: 3px;
-  background: var(--panel);
-}
-
-.updated-graph-strip article.is-changed {
-  border-color: color-mix(in srgb, var(--accent) 70%, var(--text-h));
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--accent-soft) 76%, white), var(--accent-soft));
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 20%, transparent);
-}
-
-.updated-graph-strip strong,
-.updated-graph-strip span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.updated-graph-strip strong {
-  color: var(--text-h);
-  font-size: 10px;
-}
-
-.updated-graph-strip span {
-  color: var(--text);
-  font-size: 9px;
 }
 
 .detail-preview {
@@ -2465,33 +2021,6 @@
   display: none;
 }
 
-.deterministic-lab {
-  grid-column: 1 / -1;
-  grid-row: 4;
-  margin-top: 0;
-  border-radius: 7px;
-  box-shadow:
-    5px 5px 0 color-mix(in srgb, var(--lab-accent) 16%, var(--shadow-block)),
-    0 0 0 3px color-mix(in srgb, var(--lab-accent) 10%, transparent);
-}
-
-.deterministic-lab-header {
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-
-.deterministic-lab-actions button:first-child {
-  background: var(--text-h);
-  color: var(--panel);
-}
-
-.deterministic-lab-list {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.deterministic-lab-list article {
-  display: grid;
-}
-
 .updated-graph-strip {
   grid-auto-columns: minmax(138px, 1fr);
 }
@@ -2506,26 +2035,13 @@
   .execution-panel,
   .timing-rank,
   .detail-column,
-  .diagnosis-panel,
-  .deterministic-lab {
+  .diagnosis-panel {
     grid-column: 1;
     grid-row: auto;
   }
 
   .detail-column {
     position: static;
-  }
-
-  .deterministic-lab-header {
-    grid-template-columns: 1fr;
-  }
-
-  .deterministic-lab-actions {
-    justify-content: start;
-  }
-
-  .deterministic-lab-list {
-    grid-template-columns: 1fr;
   }
 }
 
@@ -2534,1307 +2050,13 @@
     padding: 14px;
   }
 
-  .graph-stat-strip,
-  .deterministic-lab-summary,
-  .comparison-breakdown {
+  .graph-stat-strip {
     grid-template-columns: 1fr;
   }
 
   .graph-stage {
     min-height: 360px;
   }
-}
-
-/* Literal mockup wiring. Keep this last. */
-.mockup-wired {
-  width: min(1560px, 100%);
-  min-height: auto;
-  display: block;
-  margin: 0 auto;
-  padding: 20px;
-  color: #171713;
-}
-
-.mockup-wired * {
-  box-sizing: border-box;
-}
-
-.mockup-wired .topbar {
-  display: grid;
-  grid-template-columns: minmax(220px, auto) minmax(0, 1fr) auto;
-  gap: 14px;
-  align-items: center;
-  min-height: 64px;
-  padding: 12px;
-  border: 1px solid #202019;
-  border-radius: 8px;
-  background: #fffefa;
-  box-shadow: 4px 4px 0 rgba(20, 20, 16, 0.12);
-}
-
-.mockup-wired .brand {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.mockup-wired .pixel {
-  width: 38px;
-  height: 38px;
-  border: 2px solid #171713;
-  border-radius: 5px;
-  background:
-    linear-gradient(90deg, #d99a00 0 6px, transparent 6px 12px),
-    linear-gradient(0deg, rgba(23, 23, 19, 0.12) 0 6px, transparent 6px 12px),
-    #fff1c8;
-  background-size: 12px 12px;
-  image-rendering: pixelated;
-}
-
-.mockup-wired .brand strong {
-  display: block;
-  color: #171713;
-  font-family: var(--mono);
-  font-size: 18px;
-  font-weight: 950;
-  line-height: 1;
-}
-
-.mockup-wired .brand span,
-.mockup-wired .model-status span,
-.mockup-wired .muted {
-  color: #64635c;
-  font-size: 12px;
-}
-
-.mockup-wired .model-status {
-  min-width: 0;
-  display: grid;
-  justify-items: center;
-  gap: 2px;
-  text-align: center;
-}
-
-.mockup-wired .model-status strong {
-  overflow: hidden;
-  max-width: 100%;
-  color: #171713;
-  font-size: 14px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.mockup-wired .top-actions,
-.mockup-wired .toolbar,
-.mockup-wired .lab-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  justify-content: flex-end;
-}
-
-.mockup-wired .button {
-  min-height: 34px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 11px;
-  border: 1px solid #202019;
-  border-radius: 5px;
-  background: #fffefa;
-  color: #171713;
-  font-family: var(--mono);
-  font-size: 12px;
-  font-weight: 900;
-  cursor: pointer;
-}
-
-.mockup-wired label.button {
-  position: relative;
-  overflow: hidden;
-}
-
-.mockup-wired .button input {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.mockup-wired .button.primary {
-  background: #171713;
-  color: #fffefa;
-}
-
-.mockup-wired .button.lab {
-  border-color: color-mix(in srgb, #00a99d 72%, #171713);
-  background: color-mix(in srgb, #00a99d 13%, #fffefa);
-}
-
-.mockup-wired .button:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
-}
-
-.mockup-wired .workspace {
-  width: 100%;
-  display: grid;
-  gap: 16px;
-  margin-top: 16px;
-}
-
-.mockup-wired .stage-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
-  gap: 16px;
-  align-items: start;
-}
-
-.mockup-wired .panel {
-  min-width: 0;
-  border: 1px solid #202019;
-  border-radius: 8px;
-  background: #fffefa;
-  box-shadow: 4px 4px 0 rgba(20, 20, 16, 0.12);
-}
-
-.mockup-wired .panel-head {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 12px;
-  align-items: center;
-  padding: 12px;
-  border-bottom: 1px solid #d6d1c3;
-}
-
-.mockup-wired .panel-head-compact {
-  padding: 0;
-  border: 0;
-}
-
-.mockup-wired .eyebrow {
-  color: #64635c;
-  font-family: var(--mono);
-  font-size: 11px;
-  font-weight: 950;
-  text-transform: uppercase;
-}
-
-.mockup-wired .panel-head h2,
-.mockup-wired .panel-head h3,
-.mockup-wired .lab-title h2 {
-  margin: 2px 0 0;
-  color: #171713;
-  font-size: 18px;
-  line-height: 1.1;
-}
-
-.mockup-wired .stat-strip {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-  padding: 12px;
-  border-bottom: 1px solid #d6d1c3;
-  background: #f8f6ee;
-}
-
-.mockup-wired .stat {
-  min-width: 0;
-  display: grid;
-  gap: 3px;
-  padding: 9px;
-  border: 1px solid #d6d1c3;
-  border-radius: 5px;
-  background: #fffefa;
-}
-
-.mockup-wired .stat span,
-.mockup-wired .graph-op span,
-.mockup-wired .endpoint span,
-.mockup-wired .runtime-row span,
-.mockup-wired .badge,
-.mockup-wired .table th,
-.mockup-wired .table td {
-  font-family: var(--mono);
-  letter-spacing: 0;
-}
-
-.mockup-wired .stat span {
-  overflow: hidden;
-  color: #64635c;
-  font-size: 10px;
-  font-weight: 900;
-  text-overflow: ellipsis;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
-.mockup-wired .stat strong {
-  color: #171713;
-  font-size: 18px;
-}
-
-.mockup-wired .graph-canvas {
-  overflow: auto;
-  padding: 18px;
-}
-
-.mockup-wired .graph-flow {
-  min-width: 1040px;
-  display: grid;
-  gap: 16px;
-  align-items: center;
-}
-
-.mockup-wired .graph-op,
-.mockup-wired .endpoint {
-  position: relative;
-  min-height: 70px;
-  display: grid;
-  align-content: center;
-  gap: 4px;
-  padding: 10px;
-  border: 1px solid #202019;
-  border-radius: 6px;
-  background: #fffefa;
-  color: #171713;
-  text-align: left;
-}
-
-.mockup-wired button.graph-op {
-  cursor: pointer;
-}
-
-.mockup-wired .graph-op::after,
-.mockup-wired .endpoint:first-child::after {
-  content: "";
-  position: absolute;
-  top: 50%;
-  left: 100%;
-  width: 16px;
-  height: 1px;
-  background: #202019;
-}
-
-.mockup-wired .graph-op.changed,
-.mockup-wired .graph-op.selected {
-  border-color: color-mix(in srgb, #d99a00 72%, #171713);
-  background: #fff1c8;
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, #d99a00 24%, transparent);
-}
-
-.mockup-wired .graph-op strong,
-.mockup-wired .endpoint strong {
-  color: #171713;
-  font-size: 13px;
-}
-
-.mockup-wired .graph-op span,
-.mockup-wired .endpoint span {
-  overflow: hidden;
-  color: #64635c;
-  font-size: 10px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.mockup-wired .execution-card {
-  display: grid;
-  gap: 12px;
-  padding: 12px;
-}
-
-.mockup-wired .progress {
-  height: 11px;
-  overflow: hidden;
-  border: 1px solid #171713;
-  border-radius: 99px;
-  background:
-    linear-gradient(90deg, rgba(23, 23, 19, 0.12) 1px, transparent 1px),
-    #f8f6ee;
-  background-size: 12px 12px;
-}
-
-.mockup-wired .progress i {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: linear-gradient(90deg, #d99a00, #00a99d);
-  transition: width 140ms linear;
-}
-
-.mockup-wired .profile-grid {
-  display: flex;
-  align-items: stretch;
-  gap: 16px;
-}
-
-.mockup-wired .profile-grid > .panel:first-child {
-  min-width: 0;
-  min-height: 0;
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-}
-
-.mockup-wired .profile-grid > .finding-card {
-  flex: 0 0 360px;
-}
-
-.mockup-wired .runtime-list {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: grid;
-  gap: 8px;
-  align-content: start;
-  overflow-y: auto;
-  padding: 12px;
-}
-
-.mockup-wired .runtime-row {
-  display: grid;
-  grid-template-columns: 140px minmax(0, 1fr) 80px;
-  gap: 10px;
-  align-items: center;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  text-align: left;
-  cursor: pointer;
-}
-
-.mockup-wired .runtime-row:disabled {
-  cursor: default;
-  opacity: 0.7;
-}
-
-.mockup-wired .runtime-row span,
-.mockup-wired .runtime-row em {
-  overflow: hidden;
-  color: #64635c;
-  font-size: 11px;
-  font-style: normal;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.mockup-wired .runtime-row.selected span {
-  color: #171713;
-  font-weight: 900;
-}
-
-.mockup-wired .runtime-row.selected .track {
-  border-color: color-mix(in srgb, #d99a00 70%, #202019);
-  box-shadow: 0 0 0 2px color-mix(in srgb, #d99a00 18%, transparent);
-}
-
-.mockup-wired .track {
-  position: relative;
-  height: 14px;
-  overflow: hidden;
-  border: 1px solid #d6d1c3;
-  border-radius: 99px;
-  background: #f8f6ee;
-}
-
-.mockup-wired .bar {
-  position: absolute;
-  inset: 0 auto 0 0;
-  border-radius: inherit;
-  background: color-mix(in srgb, #d99a00 78%, #171713);
-}
-
-.mockup-wired .bar.hot {
-  background: linear-gradient(90deg, #d99a00, #e7662f);
-}
-
-.mockup-wired .finding-card {
-  display: grid;
-  gap: 10px;
-  padding: 12px;
-  align-content: start;
-}
-
-.mockup-wired .finding-card-head,
-.mockup-wired .feature-block {
-  min-width: 0;
-  display: grid;
-  gap: 6px;
-}
-
-.mockup-wired .finding-card-head {
-  padding-bottom: 10px;
-  border-bottom: 1px solid #d6d1c3;
-}
-
-.mockup-wired .finding-card-head > strong {
-  overflow: hidden;
-  color: #171713;
-  font-size: 14px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.mockup-wired .finding-card-head .muted {
-  margin: 0;
-}
-
-.mockup-wired .feature-block {
-  padding: 0;
-  border: 1px solid #d6d1c3;
-  border-radius: 6px;
-  background: #f8f6ee;
-}
-
-.mockup-wired .feature-preview {
-  aspect-ratio: 1 / 0.58;
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  border-radius: 6px;
-  background:
-    linear-gradient(rgba(23, 23, 19, 0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(23, 23, 19, 0.035) 1px, transparent 1px),
-    #fffefa;
-  background-size: 18px 18px;
-}
-
-.mockup-wired .feature-preview img {
-  width: 100%;
-  height: 100%;
-  display: block;
-  object-fit: contain;
-  image-rendering: pixelated;
-}
-
-.mockup-wired .finding-card .hero-number {
-  color: #171713;
-  font-size: 34px;
-  font-weight: 900;
-}
-
-.mockup-wired .mini-table {
-  width: 100%;
-  border-collapse: collapse;
-  table-layout: fixed;
-}
-
-.mockup-wired .mini-table th,
-.mockup-wired .mini-table td {
-  padding: 8px 0;
-  border-top: 1px solid #d6d1c3;
-  color: #171713;
-  font-size: 12px;
-  text-align: left;
-}
-
-.mockup-wired .mini-table th {
-  color: #64635c;
-  width: 34%;
-}
-
-.mockup-wired .mini-table td {
-  overflow: hidden;
-  font-weight: 800;
-  text-align: right;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.mockup-wired .lab-entry {
-  position: fixed;
-  right: 22px;
-  bottom: 22px;
-  z-index: 10;
-  box-shadow: 5px 5px 0 color-mix(in srgb, #00a99d 20%, rgba(20, 20, 16, 0.12));
-}
-
-.mockup-wired .lab-page {
-  display: grid;
-  gap: 16px;
-}
-
-.mockup-wired .lab-shell {
-  border-color: color-mix(in srgb, #00a99d 72%, #171713);
-  background: linear-gradient(180deg, #def8f4, #fffefa 260px);
-}
-
-.mockup-wired .lab-title {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 12px;
-  align-items: center;
-  padding: 14px;
-  border-bottom: 1px solid color-mix(in srgb, #00a99d 30%, #d6d1c3);
-}
-
-.mockup-wired .lab-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
-  gap: 14px;
-  padding: 14px;
-}
-
-.mockup-wired .lab-inner-panel,
-.mockup-wired .updated-canvas {
-  box-shadow: none;
-}
-
-.mockup-wired .table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12px;
-}
-
-.mockup-wired .table th,
-.mockup-wired .table td {
-  padding: 9px 8px;
-  border-bottom: 1px solid color-mix(in srgb, #00a99d 18%, #d6d1c3);
-  color: #171713;
-  text-align: left;
-  vertical-align: middle;
-}
-
-.mockup-wired .table th {
-  color: #64635c;
-  font-size: 10px;
-  text-transform: uppercase;
-}
-
-.mockup-wired .table td:last-child,
-.mockup-wired .table th:last-child {
-  text-align: right;
-}
-
-.mockup-wired .badge {
-  display: inline-flex;
-  align-items: center;
-  min-height: 22px;
-  padding: 0 7px;
-  border: 1px solid #d6d1c3;
-  border-radius: 99px;
-  background: #fffefa;
-  color: #64635c;
-  font-size: 10px;
-  font-weight: 900;
-  text-transform: uppercase;
-}
-
-.mockup-wired .badge.editable {
-  border-color: color-mix(in srgb, #00a99d 44%, #202019);
-  color: #00877e;
-}
-
-.mockup-wired .badge.locked {
-  color: #64635c;
-}
-
-.mockup-wired .updated-graph {
-  display: grid;
-  gap: 12px;
-}
-
-.mockup-wired .updated-canvas {
-  overflow: auto;
-  padding: 14px;
-  border: 1px solid color-mix(in srgb, #00a99d 32%, #202019);
-  border-radius: 6px;
-  background: color-mix(in srgb, #fffefa 88%, white);
-}
-
-.mockup-wired .updated-flow {
-  min-width: 760px;
-  display: grid;
-  grid-template-columns: repeat(7, minmax(96px, 1fr));
-  gap: 12px;
-  align-items: center;
-}
-
-.mockup-wired .result-placeholder {
-  display: grid;
-  place-items: center;
-  min-height: 150px;
-  padding: 14px;
-  border: 1px dashed color-mix(in srgb, #00a99d 40%, #202019);
-  border-radius: 6px;
-  color: #64635c;
-  background: color-mix(in srgb, #fffefa 78%, white);
-  text-align: center;
-}
-
-.mockup-wired .deterministic-comparison {
-  border-color: color-mix(in srgb, #00a99d 42%, #202019);
-  background: color-mix(in srgb, #00a99d 11%, #fffefa);
-}
-
-@media (max-width: 1100px) {
-  .mockup-wired .stage-grid,
-  .mockup-wired .profile-grid,
-  .mockup-wired .lab-layout {
-    grid-template-columns: 1fr;
-  }
-
-  .mockup-wired .profile-grid {
-    flex-direction: column;
-  }
-
-  .mockup-wired .profile-grid > .finding-card {
-    flex-basis: auto;
-  }
-
-  .mockup-wired .stat-strip {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .mockup-wired .topbar {
-    grid-template-columns: 1fr;
-  }
-
-  .mockup-wired .model-status {
-    justify-items: start;
-    text-align: left;
-  }
-
-  .mockup-wired .top-actions,
-  .mockup-wired .toolbar,
-  .mockup-wired .lab-actions {
-    justify-content: flex-start;
-  }
-}
-
-@media (max-width: 680px) {
-  .mockup-wired {
-    padding: 12px;
-  }
-
-  .mockup-wired .stat-strip {
-    grid-template-columns: 1fr;
-  }
-
-  .mockup-wired .runtime-row {
-    grid-template-columns: 96px minmax(0, 1fr) 62px;
-  }
-
-  .mockup-wired .panel-head,
-  .mockup-wired .lab-title {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* Cohesive layout pass: broader sections, softer surfaces, useful sticky rails. */
-body {
-  background:
-    linear-gradient(rgba(23, 23, 19, 0.032) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(23, 23, 19, 0.032) 1px, transparent 1px),
-    #f4f3ee;
-  background-size: 26px 26px;
-}
-
-.mockup-wired {
-  --aa-bg: #f4f3ee;
-  --aa-panel: #fffefa;
-  --aa-panel-soft: #f8f6ee;
-  --aa-ink: #171713;
-  --aa-muted: #64635c;
-  --aa-line: #d8d2c3;
-  --aa-line-strong: #6f6b60;
-  --aa-gold: #d99a00;
-  --aa-gold-soft: #fff1c8;
-  --aa-lab: #008f87;
-  --aa-lab-soft: #def8f4;
-  --aa-shadow: 0 18px 44px rgba(23, 23, 19, 0.08);
-  --aa-sticky-top: 92px;
-
-  width: min(1580px, calc(100% - 32px));
-  padding: 18px 0 56px;
-}
-
-.mockup-wired .topbar {
-  position: sticky;
-  top: 14px;
-  z-index: 30;
-  border-color: color-mix(in srgb, var(--aa-line-strong) 54%, var(--aa-line));
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.78), transparent),
-    var(--aa-panel);
-  box-shadow:
-    0 12px 30px rgba(23, 23, 19, 0.08),
-    0 0 0 1px rgba(255, 255, 255, 0.58) inset;
-  backdrop-filter: blur(12px);
-}
-
-.mockup-wired .workspace {
-  gap: 18px;
-  margin-top: 18px;
-}
-
-.mockup-wired .stage-grid {
-  grid-template-columns: minmax(0, 1fr) 360px;
-  gap: 18px;
-  align-items: start;
-}
-
-.mockup-wired .panel {
-  border-color: var(--aa-line);
-  background: var(--aa-panel);
-  box-shadow: var(--aa-shadow);
-}
-
-.mockup-wired .panel-head {
-  min-height: 68px;
-  padding: 14px 16px;
-  border-bottom-color: var(--aa-line);
-  background:
-    linear-gradient(180deg, rgba(248, 246, 238, 0.78), transparent),
-    var(--aa-panel);
-}
-
-.mockup-wired .panel-head h2,
-.mockup-wired .panel-head h3,
-.mockup-wired .lab-title h2 {
-  font-size: 17px;
-}
-
-.mockup-wired .eyebrow {
-  color: var(--aa-muted);
-}
-
-.mockup-wired .button {
-  border-color: color-mix(in srgb, var(--aa-line-strong) 62%, var(--aa-line));
-  background: var(--aa-panel);
-}
-
-.mockup-wired .button.primary {
-  background: var(--aa-ink);
-}
-
-.mockup-wired .button.lab {
-  border-color: color-mix(in srgb, var(--aa-lab) 54%, var(--aa-line-strong));
-  background: color-mix(in srgb, var(--aa-lab-soft) 48%, var(--aa-panel));
-}
-
-.mockup-wired .badge {
-  border-color: var(--aa-line);
-  background: color-mix(in srgb, var(--aa-panel-soft) 62%, var(--aa-panel));
-}
-
-.mockup-wired .badge.editable {
-  border-color: color-mix(in srgb, var(--aa-lab) 42%, var(--aa-line));
-  color: var(--aa-lab);
-}
-
-.mockup-wired .stat-strip {
-  padding: 12px 16px;
-  border-bottom-color: var(--aa-line);
-  background: var(--aa-panel-soft);
-}
-
-.mockup-wired .stat {
-  border-color: var(--aa-line);
-  background: color-mix(in srgb, var(--aa-panel) 86%, white);
-}
-
-.mockup-wired .graph-canvas {
-  max-height: min(58vh, 620px);
-  padding: 20px;
-  border-radius: 0 0 8px 8px;
-  background:
-    linear-gradient(rgba(23, 23, 19, 0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(23, 23, 19, 0.035) 1px, transparent 1px),
-    color-mix(in srgb, var(--aa-panel-soft) 78%, white);
-  background-size: 24px 24px;
-}
-
-.mockup-wired .graph-flow {
-  align-items: stretch;
-}
-
-.mockup-wired .graph-op,
-.mockup-wired .endpoint {
-  border-color: color-mix(in srgb, var(--aa-line-strong) 58%, var(--aa-line));
-  background: var(--aa-panel);
-}
-
-.mockup-wired .graph-op::after,
-.mockup-wired .endpoint:first-child::after {
-  background: color-mix(in srgb, var(--aa-line-strong) 72%, var(--aa-line));
-}
-
-.mockup-wired .graph-op.changed,
-.mockup-wired .graph-op.selected {
-  border-color: color-mix(in srgb, var(--aa-gold) 58%, var(--aa-line-strong));
-  background: color-mix(in srgb, var(--aa-gold-soft) 82%, var(--aa-panel));
-}
-
-.mockup-wired .execution-card {
-  position: relative;
-  top: auto;
-  align-self: start;
-  gap: 14px;
-  padding: 14px;
-  border-color: color-mix(in srgb, #2f6f8f 28%, var(--aa-line));
-}
-
-.mockup-wired .execution-card .panel-head {
-  min-height: auto;
-  padding: 0 0 4px;
-  background: transparent;
-}
-
-.mockup-wired .progress {
-  border-color: color-mix(in srgb, var(--aa-line-strong) 60%, var(--aa-line));
-  background:
-    linear-gradient(90deg, rgba(23, 23, 19, 0.1) 1px, transparent 1px),
-    var(--aa-panel-soft);
-}
-
-.mockup-wired .profile-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(340px, 390px);
-  gap: 18px;
-  align-items: stretch;
-}
-
-.mockup-wired .profile-grid > .panel:first-child {
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.mockup-wired .runtime-list {
-  flex: 1 1 auto;
-  min-height: 0;
-  max-height: none;
-  gap: 7px;
-  padding: 14px 16px 16px;
-  overflow-y: auto;
-  scrollbar-gutter: stable;
-}
-
-.mockup-wired .runtime-row {
-  min-height: 28px;
-  border-radius: 5px;
-}
-
-.mockup-wired .runtime-row:hover {
-  background: color-mix(in srgb, var(--aa-panel-soft) 72%, transparent);
-}
-
-.mockup-wired .track {
-  border-color: var(--aa-line);
-  background: var(--aa-panel-soft);
-}
-
-.mockup-wired .bar {
-  background: color-mix(in srgb, var(--aa-gold) 74%, var(--aa-ink));
-}
-
-.mockup-wired .bar.hot {
-  background: linear-gradient(90deg, var(--aa-gold), #db7443);
-}
-
-.mockup-wired .finding-card {
-  position: sticky;
-  top: var(--aa-sticky-top);
-  align-self: start;
-  gap: 12px;
-  padding: 14px;
-}
-
-.mockup-wired .finding-card-head {
-  gap: 5px;
-  padding-bottom: 12px;
-  border-bottom-color: var(--aa-line);
-}
-
-.mockup-wired .finding-card .hero-number {
-  font-size: 32px;
-  line-height: 1;
-}
-
-.mockup-wired .feature-block {
-  border-color: var(--aa-line);
-  background: var(--aa-panel-soft);
-}
-
-.mockup-wired .feature-preview {
-  background:
-    linear-gradient(rgba(23, 23, 19, 0.028) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(23, 23, 19, 0.028) 1px, transparent 1px),
-    var(--aa-panel);
-  background-size: 18px 18px;
-}
-
-.mockup-wired .mini-table th,
-.mockup-wired .mini-table td {
-  border-top-color: var(--aa-line);
-}
-
-.mockup-wired .lab-entry {
-  right: 24px;
-  bottom: 24px;
-  box-shadow: 0 14px 34px rgba(0, 143, 135, 0.16);
-}
-
-.mockup-wired .lab-page {
-  margin-top: 22px;
-}
-
-.mockup-wired .lab-shell {
-  border-color: color-mix(in srgb, var(--aa-lab) 34%, var(--aa-line));
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--aa-lab-soft) 76%, var(--aa-panel)), var(--aa-panel) 260px);
-}
-
-.mockup-wired .lab-title {
-  padding: 16px;
-  border-bottom-color: color-mix(in srgb, var(--aa-lab) 22%, var(--aa-line));
-}
-
-.mockup-wired .lab-layout {
-  grid-template-columns: minmax(360px, 0.85fr) minmax(0, 1.15fr);
-  gap: 16px;
-  padding: 16px;
-  align-items: start;
-}
-
-.mockup-wired .lab-inner-panel {
-  position: sticky;
-  top: var(--aa-sticky-top);
-  background: color-mix(in srgb, var(--aa-panel) 92%, white);
-}
-
-.mockup-wired .updated-canvas,
-.mockup-wired .result-placeholder {
-  border-color: color-mix(in srgb, var(--aa-lab) 24%, var(--aa-line));
-  background: color-mix(in srgb, var(--aa-panel) 90%, white);
-}
-
-.mockup-wired .table th,
-.mockup-wired .table td {
-  border-bottom-color: color-mix(in srgb, var(--aa-lab) 14%, var(--aa-line));
-}
-
-@media (max-width: 1100px) {
-  .mockup-wired {
-    --aa-sticky-top: 16px;
-  }
-
-  .mockup-wired .topbar,
-  .mockup-wired .execution-card,
-  .mockup-wired .finding-card,
-  .mockup-wired .lab-inner-panel {
-    position: static;
-  }
-
-  .mockup-wired .stage-grid,
-  .mockup-wired .profile-grid,
-  .mockup-wired .lab-layout {
-    grid-template-columns: 1fr;
-  }
-
-  .mockup-wired .profile-grid {
-    display: grid;
-  }
-}
-
-/* Text cleanup and compact timing rows. */
-.mockup-wired .header-meta {
-  color: var(--aa-muted);
-  font-family: var(--mono);
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0;
-  text-align: right;
-  white-space: nowrap;
-}
-
-.mockup-wired .badge {
-  min-height: auto;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--aa-muted);
-  font-size: 10px;
-  line-height: 1.2;
-}
-
-.mockup-wired .badge.editable {
-  color: var(--aa-lab);
-}
-
-.mockup-wired .badge.locked {
-  color: var(--aa-muted);
-}
-
-.mockup-wired .runtime-list {
-  gap: 0;
-  padding: 8px 12px 10px;
-}
-
-.mockup-wired .runtime-row {
-  grid-template-columns: minmax(132px, 0.34fr) minmax(160px, 1fr) 86px;
-  gap: 9px;
-  min-height: 30px;
-  padding: 4px 0;
-  border-bottom: 1px solid color-mix(in srgb, var(--aa-line) 72%, transparent);
-  border-radius: 0;
-}
-
-.mockup-wired .runtime-row:last-child {
-  border-bottom: 0;
-}
-
-.mockup-wired .runtime-row:hover {
-  background: transparent;
-}
-
-.mockup-wired .runtime-row span {
-  padding-left: 2px;
-}
-
-.mockup-wired .runtime-row em {
-  min-width: 0;
-  padding-left: 10px;
-  border-left: 1px solid var(--aa-line);
-  color: var(--aa-ink);
-  font-variant-numeric: tabular-nums;
-  font-weight: 850;
-  text-align: right;
-}
-
-.mockup-wired .runtime-row.selected {
-  background: color-mix(in srgb, var(--aa-gold-soft) 48%, transparent);
-}
-
-.mockup-wired .runtime-row.selected span,
-.mockup-wired .runtime-row.selected em {
-  color: var(--aa-ink);
-}
-
-.mockup-wired .runtime-row.selected .track {
-  box-shadow: none;
-}
-
-.mockup-wired .track {
-  height: 11px;
-  border-color: color-mix(in srgb, var(--aa-line) 86%, var(--aa-line-strong));
-  background:
-    repeating-linear-gradient(
-      90deg,
-      transparent 0,
-      transparent calc(20% - 1px),
-      color-mix(in srgb, var(--aa-line-strong) 18%, transparent) calc(20% - 1px),
-      color-mix(in srgb, var(--aa-line-strong) 18%, transparent) 20%
-    ),
-    var(--aa-panel-soft);
-}
-
-@media (max-width: 680px) {
-  .mockup-wired .header-meta {
-    text-align: left;
-  }
-
-  .mockup-wired .runtime-row {
-    grid-template-columns: minmax(86px, 0.36fr) minmax(90px, 1fr) 64px;
-    gap: 7px;
-  }
-}
-
-/* Final alignment and section accents. */
-.mockup-wired .stage-grid,
-.mockup-wired .profile-grid {
-  grid-template-columns: minmax(0, 1fr) 360px;
-  gap: 18px;
-  align-items: start;
-}
-
-.mockup-wired .profile-grid {
-  display: grid;
-}
-
-.mockup-wired .profile-grid > .finding-card {
-  flex: initial;
-}
-
-.mockup-wired .panel {
-  position: relative;
-  border-top-width: 4px;
-}
-
-.mockup-wired .stage-grid > .panel:first-child,
-.mockup-wired .profile-grid > .panel:first-child {
-  border-top-color: color-mix(in srgb, var(--aa-gold) 72%, var(--aa-line-strong));
-}
-
-.mockup-wired .execution-card {
-  border-top-color: #2f6f8f;
-}
-
-.mockup-wired .finding-card {
-  border-top-color: color-mix(in srgb, #5f6b7a 78%, var(--aa-line-strong));
-}
-
-.mockup-wired .lab-shell,
-.mockup-wired .lab-inner-panel,
-.mockup-wired .updated-canvas {
-  border-top-color: color-mix(in srgb, var(--aa-lab) 72%, var(--aa-line-strong));
-}
-
-.mockup-wired .panel-head {
-  min-height: 62px;
-}
-
-.mockup-wired .execution-card .panel-head {
-  min-height: 40px;
-}
-
-.mockup-wired .runtime-row {
-  min-height: 34px;
-  padding: 5px 0;
-}
-
-.mockup-wired .track {
-  height: 16px;
-}
-
-.mockup-wired .runtime-row em {
-  align-self: stretch;
-  display: grid;
-  align-items: center;
-}
-
-@media (max-width: 1100px) {
-  .mockup-wired .stage-grid,
-  .mockup-wired .profile-grid,
-  .mockup-wired .lab-layout {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* Palette refinement: quieter neutrals with distinct but restrained accents. */
-body {
-  background:
-    linear-gradient(rgba(33, 34, 31, 0.026) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(33, 34, 31, 0.026) 1px, transparent 1px),
-    #f3f4ef;
-  background-size: 26px 26px;
-}
-
-.mockup-wired {
-  --aa-bg: #f3f4ef;
-  --aa-panel: #fffffb;
-  --aa-panel-soft: #f7f5ee;
-  --aa-ink: #1d1d1a;
-  --aa-muted: #686760;
-  --aa-line: #d9d6cb;
-  --aa-line-strong: #777267;
-  --aa-gold: #b88428;
-  --aa-gold-soft: #fbf1d8;
-  --aa-runtime: #3f6f8e;
-  --aa-runtime-soft: #eaf2f6;
-  --aa-detail: #667085;
-  --aa-detail-soft: #f0f2f4;
-  --aa-lab: #2b8c80;
-  --aa-lab-soft: #e4f3ef;
-  --aa-shadow: 0 18px 42px rgba(32, 31, 27, 0.07);
-}
-
-.mockup-wired .topbar,
-.mockup-wired .panel {
-  background: var(--aa-panel);
-}
-
-.mockup-wired .panel-head {
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--aa-panel-soft) 74%, transparent), transparent),
-    var(--aa-panel);
-}
-
-.mockup-wired .stage-grid > .panel:first-child,
-.mockup-wired .profile-grid > .panel:first-child {
-  border-top-color: var(--aa-gold);
-}
-
-.mockup-wired .execution-card {
-  border-color: color-mix(in srgb, var(--aa-runtime) 24%, var(--aa-line));
-  border-top-color: var(--aa-runtime);
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--aa-runtime-soft) 54%, transparent), transparent 150px),
-    var(--aa-panel);
-}
-
-.mockup-wired .finding-card {
-  border-top-color: var(--aa-detail);
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--aa-detail-soft) 72%, transparent), transparent 150px),
-    var(--aa-panel);
-}
-
-.mockup-wired .lab-shell,
-.mockup-wired .lab-inner-panel,
-.mockup-wired .updated-canvas {
-  border-top-color: var(--aa-lab);
-}
-
-.mockup-wired .lab-shell {
-  border-color: color-mix(in srgb, var(--aa-lab) 26%, var(--aa-line));
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--aa-lab-soft) 78%, var(--aa-panel)), var(--aa-panel) 250px);
-}
-
-.mockup-wired .graph-canvas,
-.mockup-wired .feature-preview {
-  background:
-    linear-gradient(rgba(29, 29, 26, 0.024) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(29, 29, 26, 0.024) 1px, transparent 1px),
-    color-mix(in srgb, var(--aa-panel-soft) 82%, white);
-}
-
-.mockup-wired .graph-op.changed,
-.mockup-wired .graph-op.selected {
-  border-color: color-mix(in srgb, var(--aa-gold) 58%, var(--aa-line-strong));
-  background: color-mix(in srgb, var(--aa-gold-soft) 78%, var(--aa-panel));
-}
-
-.mockup-wired .button.primary {
-  background: var(--aa-ink);
-  color: var(--aa-panel);
-}
-
-.mockup-wired .button.lab {
-  border-color: color-mix(in srgb, var(--aa-lab) 46%, var(--aa-line-strong));
-  background: color-mix(in srgb, var(--aa-lab-soft) 62%, var(--aa-panel));
-}
-
-.mockup-wired .progress i {
-  background: linear-gradient(90deg, var(--aa-runtime), var(--aa-lab));
-}
-
-.mockup-wired .bar {
-  background: color-mix(in srgb, var(--aa-runtime) 82%, var(--aa-ink));
-}
-
-.mockup-wired .bar.hot {
-  background: linear-gradient(90deg, var(--aa-gold), #c9613d);
-}
-
-.mockup-wired .runtime-row.selected {
-  background: color-mix(in srgb, var(--aa-gold-soft) 42%, transparent);
-}
-
-.mockup-wired .track {
-  background:
-    repeating-linear-gradient(
-      90deg,
-      transparent 0,
-      transparent calc(20% - 1px),
-      color-mix(in srgb, var(--aa-line-strong) 15%, transparent) calc(20% - 1px),
-      color-mix(in srgb, var(--aa-line-strong) 15%, transparent) 20%
-    ),
-    color-mix(in srgb, var(--aa-panel-soft) 86%, white);
 }
 
 /* Exact mockup skin: keep last so the wired React UI renders like public/ui-mockup.html. */
@@ -4064,6 +2286,9 @@ body {
 
 .mockup-wired .button {
   min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   padding: 0 11px;
   border: 1px solid var(--aa-line-strong);
   border-radius: 5px;
@@ -4075,6 +2300,18 @@ body {
   cursor: pointer;
 }
 
+.mockup-wired label.button {
+  position: relative;
+  overflow: hidden;
+}
+
+.mockup-wired .button input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
 .mockup-wired .button.primary {
   background: var(--aa-ink);
   color: var(--aa-panel);
@@ -4083,6 +2320,60 @@ body {
 .mockup-wired .button.lab {
   border-color: color-mix(in srgb, var(--aa-blue-2) 62%, var(--aa-ink));
   background: color-mix(in srgb, var(--aa-blue-soft) 72%, var(--aa-panel));
+}
+
+.mockup-wired .button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.mockup-wired .header-meta {
+  color: var(--aa-muted);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.mockup-wired .timing-head-tools {
+  display: grid;
+  justify-items: end;
+  gap: 7px;
+}
+
+.mockup-wired .chart-mode-toggle {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid color-mix(in srgb, var(--aa-blue-2) 22%, var(--aa-line));
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--aa-panel-soft) 78%, white);
+}
+
+.mockup-wired .chart-mode-toggle button {
+  min-height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--aa-muted);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.mockup-wired .chart-mode-toggle button.active {
+  background: var(--aa-ink);
+  color: var(--aa-panel);
+}
+
+.mockup-wired .panel-head-compact {
+  min-height: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 
 .mockup-wired .stat-strip {
@@ -4128,6 +2419,7 @@ body {
 .mockup-wired .stat strong {
   color: var(--aa-ink);
   font-size: 18px;
+  line-height: 1.15;
 }
 
 .mockup-wired .stat small,
@@ -4148,20 +2440,20 @@ body {
 }
 
 .mockup-wired .graph-flow {
-  min-width: 1040px;
+  min-width: 880px;
   display: grid;
-  gap: 16px;
+  gap: 12px;
   align-items: center;
 }
 
 .mockup-wired .graph-op,
 .mockup-wired .endpoint {
   position: relative;
-  min-height: 70px;
+  min-height: 56px;
   display: grid;
   align-content: center;
-  gap: 4px;
-  padding: 10px;
+  gap: 3px;
+  padding: 7px;
   border: 1px solid var(--aa-line-strong);
   border-radius: 6px;
   background: #eef5ff;
@@ -4186,17 +2478,29 @@ body {
   box-shadow: none;
 }
 
+.mockup-wired .graph-op.changed-add {
+  border-color: color-mix(in srgb, var(--aa-blue) 52%, var(--aa-line-strong));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--aa-blue-soft) 86%, white), #eef5ff);
+  color: var(--aa-blue);
+}
+
+.mockup-wired .graph-op.changed-remove {
+  border-color: #b87916;
+  background: linear-gradient(180deg, #fff4dc, color-mix(in srgb, #f4c46f 18%, white));
+  color: #8a570f;
+}
+
 .mockup-wired .graph-op strong,
 .mockup-wired .endpoint strong {
   color: var(--aa-ink);
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .mockup-wired .graph-op span,
 .mockup-wired .endpoint span {
   overflow: hidden;
   color: var(--aa-muted);
-  font-size: 9px;
+  font-size: 8px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -4238,14 +2542,18 @@ body {
 
 .mockup-wired .runtime-row {
   display: grid;
-  grid-template-columns: 140px minmax(0, 1fr) 80px;
+  grid-template-columns: 116px minmax(0, 1fr) 80px;
   gap: 10px;
   align-items: center;
-  min-height: 34px;
+  min-height: 38px;
   padding: 5px 0;
   border: 0;
   border-bottom: 1px solid color-mix(in srgb, var(--aa-line) 74%, transparent);
   background: transparent;
+}
+
+.mockup-wired .runtime-row.is-fused {
+  min-height: 30px;
 }
 
 .mockup-wired .runtime-row span,
@@ -4256,6 +2564,30 @@ body {
   font-style: normal;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.mockup-wired .runtime-row span {
+  display: grid;
+  gap: 1px;
+}
+
+.mockup-wired .runtime-row span strong,
+.mockup-wired .runtime-row span small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mockup-wired .runtime-row span strong {
+  color: var(--aa-ink);
+  font-size: 11px;
+  font-weight: 950;
+}
+
+.mockup-wired .runtime-row span small {
+  color: var(--aa-muted);
+  font-size: 9px;
+  font-weight: 750;
 }
 
 .mockup-wired .track {
@@ -4286,6 +2618,32 @@ body {
   background: linear-gradient(90deg, var(--aa-blue), #6b86bd);
 }
 
+.mockup-wired .runtime-row.is-fused .track {
+  height: 12px;
+  overflow: visible;
+  border-style: dashed;
+  background: transparent;
+}
+
+.mockup-wired .track .fused-pill {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  min-width: 48px;
+  height: 14px;
+  display: inline-grid;
+  place-items: center;
+  transform: translateY(-50%);
+  border: 1px dotted color-mix(in srgb, var(--aa-blue-2) 48%, var(--aa-line-strong));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--aa-panel) 84%, white);
+  color: var(--aa-muted);
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 950;
+  text-transform: uppercase;
+}
+
 .mockup-wired .finding-card {
   position: sticky;
   top: 20px;
@@ -4304,6 +2662,25 @@ body {
   font-weight: 900;
 }
 
+.mockup-wired .finding-card-head,
+.mockup-wired .feature-block {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.mockup-wired .finding-card-head > strong {
+  overflow: hidden;
+  color: var(--aa-ink);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mockup-wired .finding-card-head .muted {
+  margin: 0;
+}
+
 .mockup-wired .feature-preview {
   aspect-ratio: 1 / 0.58;
   overflow: hidden;
@@ -4317,6 +2694,14 @@ body {
   height: 100%;
   display: block;
   object-fit: cover;
+}
+
+.mockup-wired .feature-preview.is-feature-map {
+  background: color-mix(in srgb, var(--aa-blue-soft) 70%, var(--aa-panel));
+}
+
+.mockup-wired .feature-preview.is-feature-map img {
+  filter: grayscale(1) sepia(0.25) hue-rotate(178deg) saturate(1.85) brightness(0.95) contrast(1.08);
 }
 
 .mockup-wired .mini-table {
@@ -4390,12 +2775,61 @@ body {
   line-height: 1.45;
 }
 
+.mockup-wired .lab-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+  padding: 6px;
+  border: 1px solid color-mix(in srgb, var(--aa-blue-2) 18%, var(--aa-line));
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.62);
+}
+
 .mockup-wired .lab-layout {
   display: grid;
   grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
   gap: 16px;
   padding: 16px;
   align-items: start;
+}
+
+.mockup-wired .rewrite-panel {
+  box-shadow: none;
+  background: color-mix(in srgb, var(--aa-panel) 92%, white);
+}
+
+.mockup-wired .rewrite-panel {
+  position: relative;
+  z-index: 2;
+  overflow: visible;
+}
+
+.mockup-wired .toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.mockup-wired .rewrite-scroll {
+  position: relative;
+  max-height: 340px;
+  overflow-y: auto;
+}
+
+.mockup-wired .rewrite-scroll:has(.info-dot:hover),
+.mockup-wired .rewrite-scroll:has(.info-dot:focus-visible) {
+  z-index: 120;
+  overflow: visible;
+}
+
+.mockup-wired .rewrite-scroll .table thead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: color-mix(in srgb, var(--aa-panel) 94%, white);
 }
 
 .mockup-wired .table {
@@ -4419,6 +2853,39 @@ body {
   text-transform: uppercase;
 }
 
+.mockup-wired .rewrite-scroll tbody tr:nth-child(odd) td {
+  background: rgba(255, 255, 255, 0.62);
+}
+
+.mockup-wired .rewrite-scroll tbody tr:nth-child(even) td {
+  background: color-mix(in srgb, var(--aa-blue-soft) 28%, white);
+}
+
+.mockup-wired .rewrite-scroll tbody tr:hover td {
+  background: color-mix(in srgb, var(--aa-blue-soft) 54%, white);
+}
+
+.mockup-wired .rewrite-scroll tbody tr.rewrite-remove td {
+  background: linear-gradient(180deg, #fff4dc, color-mix(in srgb, #f4c46f 18%, white));
+}
+
+.mockup-wired .rewrite-scroll tbody tr.rewrite-add td {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--aa-blue-soft) 78%, white), #eef5ff);
+}
+
+.mockup-wired .rewrite-scroll tbody tr.rewrite-remove:hover td {
+  background: linear-gradient(180deg, #ffeab8, color-mix(in srgb, #f4c46f 30%, white));
+}
+
+.mockup-wired .rewrite-scroll tbody tr.rewrite-add:hover td {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--aa-blue-soft) 92%, white), #e3eeff);
+}
+
+.mockup-wired .rewrite-scroll tbody tr.rewrite-locked td,
+.mockup-wired .rewrite-scroll tbody tr.rewrite-locked:hover td {
+  background: transparent;
+}
+
 .mockup-wired .badge {
   display: inline-flex;
   align-items: center;
@@ -4438,21 +2905,162 @@ body {
   color: var(--aa-blue);
 }
 
-.mockup-wired .updated-canvas {
-  overflow: auto;
-  padding: 14px;
-  border: 1px solid color-mix(in srgb, var(--aa-blue-2) 28%, var(--aa-line-strong));
-  border-top: 4px solid var(--aa-blue);
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--aa-panel) 88%, white);
+.mockup-wired .badge.locked {
+  color: var(--aa-muted);
 }
 
-.mockup-wired .updated-flow {
-  min-width: 760px;
-  display: grid;
-  grid-template-columns: repeat(7, minmax(96px, 1fr));
-  gap: 12px;
+.mockup-wired .status-lock {
+  display: inline-flex;
   align-items: center;
+  gap: 6px;
+  justify-content: flex-start;
+}
+
+.mockup-wired .info-dot {
+  position: relative;
+  z-index: 121;
+  width: 18px;
+  height: 18px;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--aa-blue) 46%, var(--aa-line));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--aa-blue-soft) 72%, var(--aa-panel));
+  color: var(--aa-blue);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 950;
+  cursor: help;
+}
+
+.mockup-wired .info-dot::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  z-index: 122;
+  right: 0;
+  bottom: calc(100% + 8px);
+  width: 220px;
+  padding: 8px 9px;
+  border: 1px solid color-mix(in srgb, var(--aa-blue) 34%, var(--aa-line));
+  border-radius: 6px;
+  background: #ffffff;
+  box-shadow: 0 12px 28px rgba(19, 35, 66, 0.14);
+  color: var(--aa-ink);
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.35;
+  opacity: 0;
+  pointer-events: none;
+  text-align: left;
+  text-transform: none;
+  transform: translateY(4px);
+  transition:
+    opacity 140ms ease,
+    transform 140ms ease;
+  white-space: normal;
+}
+
+.mockup-wired .info-dot:hover::after,
+.mockup-wired .info-dot:focus-visible::after {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.mockup-wired .ops-preview {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--aa-blue-2) 20%, var(--aa-line));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--aa-panel) 92%, white);
+}
+
+.mockup-wired .updated-graph {
+  display: grid;
+  gap: 16px;
+}
+
+.mockup-wired .ops-preview-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: baseline;
+}
+
+.mockup-wired .ops-preview-head h3 {
+  margin: 0;
+  color: var(--aa-ink);
+  font-size: 13px;
+}
+
+.mockup-wired .ops-preview-head span {
+  color: var(--aa-muted);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+.mockup-wired .ops-strip {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.mockup-wired .mini-op {
+  position: relative;
+  flex: 0 0 auto;
+  min-width: 54px;
+  min-height: 30px;
+  display: grid;
+  place-items: center;
+  padding: 0 8px;
+  border: 1px solid color-mix(in srgb, var(--aa-blue-2) 22%, var(--aa-line));
+  border-radius: 5px;
+  background: #eef5ff;
+  color: var(--aa-ink);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 900;
+  text-transform: lowercase;
+}
+
+.mockup-wired .mini-op::after {
+  content: "";
+  position: absolute;
+  left: 100%;
+  top: 50%;
+  width: 6px;
+  height: 1px;
+  background: color-mix(in srgb, var(--aa-blue-2) 34%, var(--aa-line));
+}
+
+.mockup-wired .mini-op:last-child::after {
+  display: none;
+}
+
+.mockup-wired .mini-op.changed {
+  border-width: 1px;
+  box-shadow:
+    inset 0 3px 0 currentColor,
+    0 0 0 2px rgba(255, 255, 255, 0.72);
+}
+
+.mockup-wired .mini-op.changed-rewrite,
+.mockup-wired .mini-op.changed-add {
+  border-color: color-mix(in srgb, var(--aa-blue) 52%, var(--aa-line));
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--aa-blue-soft) 86%, white), #eef5ff);
+  color: var(--aa-blue);
+}
+
+.mockup-wired .mini-op.changed-remove {
+  border-color: #b87916;
+  background:
+    linear-gradient(180deg, #fff4dc, color-mix(in srgb, #f4c46f 18%, white));
+  color: #8a570f;
 }
 
 .mockup-wired .result-placeholder {
@@ -4466,6 +3074,105 @@ body {
   text-align: center;
 }
 
+.mockup-wired .experiment-result {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid color-mix(in srgb, var(--aa-blue-2) 26%, var(--aa-line));
+  border-top: 4px solid var(--aa-blue);
+  border-radius: 8px;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--aa-blue-soft) 58%, transparent), transparent 170px),
+    color-mix(in srgb, var(--aa-panel) 92%, white);
+}
+
+.mockup-wired .result-head,
+.mockup-wired .result-total {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+}
+
+.mockup-wired .result-head span {
+  color: var(--aa-blue);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 950;
+  text-transform: uppercase;
+}
+
+.mockup-wired .result-head strong {
+  color: var(--aa-ink);
+  font-size: 13px;
+}
+
+.mockup-wired .result-total strong {
+  color: var(--aa-ink);
+  font-size: 22px;
+}
+
+.mockup-wired .result-total span {
+  color: var(--aa-blue);
+  font-family: var(--mono);
+  font-size: 14px;
+  font-weight: 950;
+}
+
+.mockup-wired .result-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.mockup-wired .result-grid section {
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid color-mix(in srgb, var(--aa-blue-2) 16%, var(--aa-line));
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.7);
+}
+
+.mockup-wired .result-grid h4 {
+  margin: 0 0 8px;
+  color: var(--aa-blue);
+  font-size: 10px;
+  font-weight: 950;
+  text-transform: uppercase;
+}
+
+.mockup-wired .result-grid dl {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.mockup-wired .result-grid div {
+  display: grid;
+  grid-template-columns: minmax(82px, 0.44fr) minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+}
+
+.mockup-wired .result-grid dt,
+.mockup-wired .result-grid dd {
+  min-width: 0;
+  margin: 0;
+  font-size: 11px;
+}
+
+.mockup-wired .result-grid dt {
+  color: var(--aa-muted);
+  white-space: nowrap;
+}
+
+.mockup-wired .result-grid dd {
+  color: var(--aa-ink);
+  font-weight: 900;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 1100px) {
   .mockup-wired .stage-grid,
   .mockup-wired .profile-grid,
@@ -4476,6 +3183,10 @@ body {
 
   .mockup-wired .finding-card {
     position: static;
+  }
+
+  .mockup-wired .result-grid {
+    grid-template-columns: 1fr;
   }
 
   .mockup-wired .model-actions,
