@@ -7,19 +7,18 @@
     <style>
       :root {
         color-scheme: light;
-        --bg: #f4f3ee;
-        --panel: #fffefa;
-        --panel-subtle: #f8f6ee;
-        --ink: #171713;
-        --muted: #64635c;
-        --line: #d6d1c3;
-        --line-strong: #202019;
-        --gold: #d99a00;
-        --gold-soft: #fff1c8;
-        --lab: #00a99d;
-        --lab-soft: #def8f4;
-        --changed: #ffdd73;
-        --shadow: rgba(20, 20, 16, 0.12);
+        --bg: #eef2f8;
+        --panel: #fbfdff;
+        --panel-subtle: #f2f5fb;
+        --ink: #101827;
+        --muted: #647085;
+        --line: #d5ddeb;
+        --line-strong: #263a62;
+        --blue: #233f73;
+        --blue-2: #2f5597;
+        --blue-soft: #e7edf8;
+        --changed: #cfdef5;
+        --shadow: rgba(19, 35, 66, 0.12);
         font-family:
           Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
           "Segoe UI", sans-serif;
@@ -32,8 +31,8 @@
       body {
         margin: 0;
         background:
-          linear-gradient(rgba(23, 23, 19, 0.035) 1px, transparent 1px),
-          linear-gradient(90deg, rgba(23, 23, 19, 0.035) 1px, transparent 1px),
+          linear-gradient(rgba(35, 63, 115, 0.04) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(35, 63, 115, 0.04) 1px, transparent 1px),
           var(--bg);
         background-size: 26px 26px;
         color: var(--ink);
@@ -44,9 +43,9 @@
       }
 
       .shell {
-        width: min(1560px, 100%);
+        width: min(1440px, calc(100% - 56px));
         margin: 0 auto;
-        padding: 20px;
+        padding: 28px 0 72px;
       }
 
       .mono,
@@ -65,15 +64,21 @@
 
       .topbar {
         display: grid;
-        grid-template-columns: minmax(220px, auto) minmax(0, 1fr) auto;
-        gap: 14px;
-        align-items: center;
-        min-height: 64px;
-        padding: 12px;
-        border: 1px solid var(--line-strong);
-        border-radius: 8px;
-        background: var(--panel);
-        box-shadow: 4px 4px 0 var(--shadow);
+        grid-template-columns: minmax(280px, 0.42fr) minmax(360px, 1fr);
+        grid-template-rows: auto auto;
+        gap: 18px;
+        align-items: stretch;
+        min-height: 132px;
+        padding: 14px 14px 12px;
+        overflow: hidden;
+        border: 1px solid rgba(184, 199, 225, 0.2);
+        border-radius: 14px;
+        background:
+          radial-gradient(circle at 18% 0%, rgba(86, 125, 190, 0.42), transparent 36%),
+          linear-gradient(135deg, #0f1c34 0%, #172b52 48%, #203f79 100%);
+        box-shadow:
+          0 18px 44px rgba(15, 28, 52, 0.28),
+          inset 0 1px 0 rgba(255, 255, 255, 0.12);
       }
 
       .brand {
@@ -84,20 +89,21 @@
       }
 
       .pixel {
-        width: 38px;
-        height: 38px;
-        border: 2px solid var(--ink);
-        border-radius: 5px;
+        width: 36px;
+        height: 36px;
+        border: 1px solid color-mix(in srgb, var(--blue) 62%, var(--line));
+        border-radius: 8px;
         background:
-          linear-gradient(90deg, var(--gold) 0 6px, transparent 6px 12px),
-          linear-gradient(0deg, rgba(23, 23, 19, 0.12) 0 6px, transparent 6px 12px),
-          var(--gold-soft);
-        background-size: 12px 12px;
-        image-rendering: pixelated;
+          linear-gradient(135deg, rgba(255, 255, 255, 0.92), rgba(183, 204, 240, 0.5)),
+          linear-gradient(90deg, rgba(255, 255, 255, 0.18) 0 6px, transparent 6px 12px);
+        box-shadow:
+          0 10px 22px rgba(4, 12, 28, 0.24),
+          inset 0 0 0 1px rgba(255, 255, 255, 0.28);
       }
 
       .brand strong {
         display: block;
+        color: #f8fbff;
         font-size: 18px;
         font-weight: 950;
         line-height: 1;
@@ -110,20 +116,114 @@
         font-size: 12px;
       }
 
+      .topbar .brand span {
+        color: rgba(226, 235, 248, 0.78);
+      }
+
+      .brand .owner {
+        display: block;
+        margin-bottom: 4px;
+        color: #a9c6ff;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 10px;
+        font-weight: 900;
+        text-transform: uppercase;
+      }
+
       .model-status {
         min-width: 0;
         display: grid;
-        justify-items: center;
-        gap: 2px;
-        text-align: center;
+        justify-items: start;
+        align-content: center;
+        gap: 6px;
+        padding: 12px 16px;
+        border: 1px solid rgba(183, 204, 240, 0.18);
+        border-radius: 10px;
+        background:
+          linear-gradient(90deg, rgba(255, 255, 255, 0.12), transparent 72%),
+          rgba(255, 255, 255, 0.06);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+        text-align: left;
       }
 
       .model-status strong {
         overflow: hidden;
         max-width: 100%;
-        font-size: 14px;
+        color: #ffffff;
+        font-size: 18px;
+        line-height: 1.12;
         text-overflow: ellipsis;
         white-space: nowrap;
+      }
+
+      .model-status p {
+        max-width: 720px;
+        margin: 0;
+        color: rgba(226, 235, 248, 0.78);
+        font-size: 12px;
+        line-height: 1.35;
+      }
+
+      .model-status span {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        color: #b8d0ff;
+        font-weight: 800;
+      }
+
+      .topbar .button {
+        border-color: rgba(209, 222, 244, 0.28);
+        background: rgba(255, 255, 255, 0.1);
+        color: #f8fbff;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+      }
+
+      .topbar .button:hover {
+        background: rgba(255, 255, 255, 0.16);
+      }
+
+      .model-actions {
+        grid-column: 1 / -1;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        justify-content: flex-end;
+        padding-top: 12px;
+        border-top: 1px solid rgba(183, 204, 240, 0.18);
+      }
+
+      .model-chip {
+        margin-right: auto;
+        color: #b8d0ff;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 12px;
+        font-weight: 900;
+      }
+
+      .drop-section {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 5px;
+        border: 1px solid rgba(209, 222, 244, 0.22);
+        border-radius: 8px;
+        background: rgba(255, 255, 255, 0.07);
+      }
+
+      .model-name {
+        max-width: 260px;
+        overflow: hidden;
+        color: #dbe8ff;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 12px;
+        font-weight: 850;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .model-actions .button {
+        border-color: rgba(209, 222, 244, 0.28);
+        background: rgba(255, 255, 255, 0.1);
+        color: #f8fbff;
       }
 
       .top-actions,
@@ -153,8 +253,8 @@
       }
 
       .button.lab {
-        border-color: color-mix(in srgb, var(--lab) 72%, var(--ink));
-        background: color-mix(in srgb, var(--lab) 13%, var(--panel));
+        border-color: color-mix(in srgb, var(--blue-2) 62%, var(--ink));
+        background: color-mix(in srgb, var(--blue-soft) 72%, var(--panel));
       }
 
       .button:disabled {
@@ -164,23 +264,29 @@
 
       .workspace {
         display: grid;
-        gap: 16px;
-        margin-top: 16px;
+        gap: 22px;
+        margin-top: 22px;
       }
 
-      .stage-grid {
+      .stage-grid,
+      .profile-grid {
         display: grid;
-        grid-template-columns: minmax(0, 1fr) 340px;
-        gap: 16px;
+        grid-template-columns: minmax(0, 1fr) 360px;
+        gap: 18px;
         align-items: start;
+      }
+
+      .profile-grid {
+        position: relative;
       }
 
       .panel {
         min-width: 0;
-        border: 1px solid var(--line-strong);
+        border: 1px solid var(--line);
+        border-top: 4px solid var(--blue);
         border-radius: 8px;
         background: var(--panel);
-        box-shadow: 4px 4px 0 var(--shadow);
+        box-shadow: 0 18px 42px var(--shadow);
       }
 
       .panel-head {
@@ -190,6 +296,9 @@
         align-items: center;
         padding: 12px;
         border-bottom: 1px solid var(--line);
+        background:
+          linear-gradient(180deg, color-mix(in srgb, var(--panel-subtle) 78%, transparent), transparent),
+          var(--panel);
       }
 
       .eyebrow {
@@ -209,7 +318,7 @@
 
       .stat-strip {
         display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
+        grid-template-columns: repeat(5, minmax(0, 1fr));
         gap: 8px;
         padding: 12px;
         border-bottom: 1px solid var(--line);
@@ -240,15 +349,30 @@
         font-size: 18px;
       }
 
+      .stat small {
+        overflow: hidden;
+        color: var(--muted);
+        font-size: 10px;
+        font-weight: 700;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
       .graph-canvas {
         overflow: auto;
+        max-height: 360px;
         padding: 18px;
+        background:
+          linear-gradient(rgba(35, 63, 115, 0.035) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(35, 63, 115, 0.035) 1px, transparent 1px),
+          color-mix(in srgb, var(--panel-subtle) 74%, white);
+        background-size: 24px 24px;
       }
 
       .graph-flow {
         min-width: 1040px;
         display: grid;
-        grid-template-columns: 150px repeat(10, minmax(90px, 1fr)) 150px;
+        grid-template-columns: 150px repeat(22, minmax(90px, 1fr)) 150px;
         gap: 16px;
         align-items: center;
       }
@@ -263,7 +387,7 @@
         padding: 10px;
         border: 1px solid var(--line-strong);
         border-radius: 6px;
-        background: var(--panel);
+        background: #eef5ff;
       }
 
       .graph-op::after,
@@ -278,21 +402,21 @@
       }
 
       .graph-op.changed {
-        border-color: color-mix(in srgb, var(--gold) 72%, var(--ink));
-        background: var(--gold-soft);
-        box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--gold) 24%, transparent);
+        border-color: var(--line-strong);
+        background: #eef5ff;
+        box-shadow: none;
       }
 
       .graph-op strong,
       .endpoint strong {
-        font-size: 13px;
+        font-size: 12px;
       }
 
       .graph-op span,
       .endpoint span {
         overflow: hidden;
         color: var(--muted);
-        font-size: 10px;
+        font-size: 9px;
         text-overflow: ellipsis;
         white-space: nowrap;
       }
@@ -301,15 +425,19 @@
         display: grid;
         gap: 12px;
         padding: 12px;
+        border-top-color: #395d95;
+        background:
+          linear-gradient(180deg, color-mix(in srgb, var(--blue-soft) 52%, transparent), transparent 160px),
+          var(--panel);
       }
 
       .progress {
         height: 11px;
         overflow: hidden;
-        border: 1px solid var(--ink);
+        border: 1px solid color-mix(in srgb, var(--line-strong) 52%, var(--line));
         border-radius: 99px;
         background:
-          linear-gradient(90deg, rgba(23, 23, 19, 0.12) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(35, 63, 115, 0.12) 1px, transparent 1px),
           var(--panel-subtle);
         background-size: 12px 12px;
       }
@@ -319,7 +447,7 @@
         width: 72%;
         height: 100%;
         border-radius: inherit;
-        background: linear-gradient(90deg, var(--gold), var(--lab));
+        background: linear-gradient(90deg, var(--blue), var(--blue-2));
         animation: pulse 1.5s ease-in-out infinite;
       }
 
@@ -333,16 +461,10 @@
         }
       }
 
-      .profile-grid {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) 360px;
-        gap: 16px;
-      }
-
       .runtime-list {
         display: grid;
-        gap: 8px;
-        padding: 12px;
+        gap: 0;
+        padding: 8px 12px 10px;
       }
 
       .runtime-row {
@@ -350,6 +472,9 @@
         grid-template-columns: 140px minmax(0, 1fr) 80px;
         gap: 10px;
         align-items: center;
+        min-height: 34px;
+        padding: 5px 0;
+        border-bottom: 1px solid color-mix(in srgb, var(--line) 74%, transparent);
       }
 
       .runtime-row span,
@@ -361,11 +486,19 @@
 
       .track {
         position: relative;
-        height: 14px;
+        height: 16px;
         overflow: hidden;
         border: 1px solid var(--line);
         border-radius: 99px;
-        background: var(--panel-subtle);
+        background:
+          repeating-linear-gradient(
+            90deg,
+            transparent 0,
+            transparent calc(20% - 1px),
+            color-mix(in srgb, var(--line-strong) 15%, transparent) calc(20% - 1px),
+            color-mix(in srgb, var(--line-strong) 15%, transparent) 20%
+          ),
+          var(--panel-subtle);
       }
 
       .bar {
@@ -373,17 +506,23 @@
         inset: 0 auto 0 0;
         width: var(--w);
         border-radius: inherit;
-        background: color-mix(in srgb, var(--gold) 78%, var(--ink));
+        background: color-mix(in srgb, var(--blue-2) 76%, var(--ink));
       }
 
       .bar.hot {
-        background: linear-gradient(90deg, var(--gold), #e7662f);
+        background: linear-gradient(90deg, var(--blue), #6b86bd);
       }
 
       .finding-card {
+        position: sticky;
+        top: 20px;
         display: grid;
         gap: 10px;
         padding: 12px;
+        border-top-color: #1d3158;
+        background:
+          linear-gradient(180deg, color-mix(in srgb, var(--blue-soft) 46%, transparent), transparent 150px),
+          var(--panel);
       }
 
       .finding-card .hero-number {
@@ -409,38 +548,119 @@
         text-align: right;
       }
 
+      .feature-map {
+        position: relative;
+        aspect-ratio: 1 / 0.58;
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: var(--panel-subtle);
+      }
+
+      .feature-map img {
+        width: 100%;
+        height: 100%;
+        display: block;
+        object-fit: cover;
+      }
+
+      .feature-map::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        opacity: 0;
+        background:
+          linear-gradient(180deg, rgba(13, 31, 66, 0.12), rgba(13, 31, 66, 0.28)),
+          radial-gradient(circle at 30% 18%, rgba(255, 255, 255, 0.22), transparent 42%);
+        mix-blend-mode: multiply;
+        pointer-events: none;
+      }
+
+      .feature-map.is-layer-selected {
+        background:
+          linear-gradient(135deg, rgba(35, 63, 115, 0.22), rgba(47, 85, 151, 0.04)),
+          var(--panel-subtle);
+      }
+
+      .feature-map.is-layer-selected img {
+        filter: grayscale(0.55) sepia(0.12) hue-rotate(175deg) saturate(1.45) opacity(0.82);
+      }
+
+      .feature-map.is-layer-selected::after {
+        opacity: 1;
+      }
+
       .lab-entry {
         position: fixed;
         right: 22px;
         bottom: 22px;
         z-index: 10;
-        box-shadow: 5px 5px 0 color-mix(in srgb, var(--lab) 20%, var(--shadow));
+        box-shadow: 0 14px 34px rgba(35, 63, 115, 0.16);
       }
 
       .lab-page {
         display: grid;
-        gap: 16px;
+        gap: 18px;
+        margin-top: 30px;
       }
 
       .lab-shell {
-        border-color: color-mix(in srgb, var(--lab) 72%, var(--ink));
-        background: linear-gradient(180deg, var(--lab-soft), var(--panel) 260px);
+        overflow: hidden;
+        border-color: color-mix(in srgb, var(--blue) 28%, var(--line));
+        border-top: 0;
+        border-radius: 14px;
+        background:
+          radial-gradient(circle at 10% 0%, rgba(47, 85, 151, 0.16), transparent 36%),
+          linear-gradient(180deg, #f5f8ff 0%, var(--panel) 280px);
+        box-shadow:
+          0 24px 60px rgba(19, 35, 66, 0.13),
+          inset 0 1px 0 rgba(255, 255, 255, 0.72);
       }
 
       .lab-title {
         display: grid;
         grid-template-columns: minmax(0, 1fr) auto;
-        gap: 12px;
-        align-items: center;
-        padding: 14px;
-        border-bottom: 1px solid color-mix(in srgb, var(--lab) 30%, var(--line));
+        gap: 18px;
+        align-items: end;
+        padding: 18px;
+        border-top: 5px solid var(--blue);
+        border-bottom: 1px solid color-mix(in srgb, var(--blue-2) 22%, var(--line));
+        background:
+          linear-gradient(90deg, rgba(35, 63, 115, 0.08), transparent 70%),
+          rgba(255, 255, 255, 0.54);
+      }
+
+      .lab-title h2 {
+        font-size: 24px;
+      }
+
+      .lab-title p {
+        max-width: 720px;
+        margin: 7px 0 0;
+        color: var(--muted);
+        font-size: 13px;
+        line-height: 1.45;
+      }
+
+      .lab-actions {
+        padding: 6px;
+        border: 1px solid color-mix(in srgb, var(--blue-2) 18%, var(--line));
+        border-radius: 9px;
+        background: rgba(255, 255, 255, 0.62);
       }
 
       .lab-layout {
         display: grid;
         grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
-        gap: 14px;
-        padding: 14px;
+        gap: 16px;
+        padding: 16px;
+        align-items: start;
+      }
+
+      .rewrite-panel,
+      .updated-canvas {
+        box-shadow: none;
+        background: color-mix(in srgb, var(--panel) 92%, white);
       }
 
       .table {
@@ -452,7 +672,7 @@
       .table th,
       .table td {
         padding: 9px 8px;
-        border-bottom: 1px solid color-mix(in srgb, var(--lab) 18%, var(--line));
+        border-bottom: 1px solid color-mix(in srgb, var(--blue-2) 14%, var(--line));
         text-align: left;
         vertical-align: middle;
       }
@@ -483,12 +703,22 @@
       }
 
       .badge.editable {
-        border-color: color-mix(in srgb, var(--lab) 44%, var(--line-strong));
-        color: var(--lab);
+        border-color: color-mix(in srgb, var(--blue-2) 44%, var(--line-strong));
+        color: var(--blue);
       }
 
       .badge.locked {
         color: var(--muted);
+      }
+
+      .timing-summary {
+        min-height: 28px;
+        padding: 0 10px;
+        border-color: color-mix(in srgb, var(--blue) 54%, var(--line));
+        background: color-mix(in srgb, var(--blue-soft) 76%, var(--panel));
+        color: var(--blue);
+        font-size: 11px;
+        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--blue) 10%, transparent);
       }
 
       .updated-graph {
@@ -499,7 +729,8 @@
       .updated-canvas {
         overflow: auto;
         padding: 14px;
-        border: 1px solid color-mix(in srgb, var(--lab) 32%, var(--line-strong));
+        border: 1px solid color-mix(in srgb, var(--blue-2) 28%, var(--line-strong));
+        border-top: 4px solid var(--blue);
         border-radius: 6px;
         background: color-mix(in srgb, var(--panel) 88%, white);
       }
@@ -516,7 +747,7 @@
         display: grid;
         place-items: center;
         min-height: 150px;
-        border: 1px dashed color-mix(in srgb, var(--lab) 40%, var(--line-strong));
+        border: 1px dashed color-mix(in srgb, var(--blue-2) 34%, var(--line-strong));
         border-radius: 6px;
         color: var(--muted);
         background: color-mix(in srgb, var(--panel) 78%, white);
@@ -538,6 +769,10 @@
           grid-template-columns: 1fr;
         }
 
+        .finding-card {
+          position: static;
+        }
+
         .model-status {
           justify-items: start;
           text-align: left;
@@ -552,7 +787,8 @@
 
       @media (max-width: 680px) {
         .shell {
-          padding: 12px;
+          width: min(100% - 24px, 1440px);
+          padding: 14px 0 48px;
         }
 
         .stat-strip {
@@ -576,17 +812,21 @@
         <div class="brand">
           <div class="pixel" aria-hidden="true"></div>
           <div>
+            <span class="owner">NorthCorp Labs</span>
             <strong>AI AUTOPSY</strong>
-            <span>model graph · profile · lab</span>
+            <span>internal model forensics</span>
           </div>
         </div>
         <div class="model-status">
-          <strong>emotion-ferplus-8.onnx</strong>
-          <span>Apple M detected · ready to execute</span>
+          <strong>ONNX inspection console</strong>
+          <p>Profile model execution, inspect operator outputs, and stage deterministic graph rewrites before export.</p>
         </div>
-        <div class="top-actions">
-          <button class="button">Drop Model</button>
-          <button class="button primary">Execute</button>
+        <div class="model-actions">
+          <span class="model-chip">Runtime Detected: Apple M</span>
+          <div class="drop-section">
+            <button class="button">Drop Model</button>
+            <span class="model-name">emotion-ferplus-8.onnx</span>
+          </div>
         </div>
       </header>
 
@@ -595,20 +835,18 @@
           <section class="panel" aria-label="Model graph">
             <div class="panel-head">
               <div>
-                <span class="eyebrow">Model Graph</span>
                 <h2>Execution graph</h2>
               </div>
               <div class="toolbar">
-                <span class="badge">83 ops</span>
-                <span class="badge editable">12 editable</span>
                 <button class="button">Export PNG</button>
               </div>
             </div>
             <div class="stat-strip">
-              <div class="stat"><span>Inputs</span><strong>1</strong></div>
-              <div class="stat"><span>Outputs</span><strong>1</strong></div>
+              <div class="stat"><span>Operators</span><strong>83</strong></div>
+              <div class="stat"><span>Editable</span><strong>12</strong></div>
               <div class="stat"><span>Parameters</span><strong>11.7M</strong></div>
               <div class="stat"><span>Compute</span><strong>1.8G</strong></div>
+              <div class="stat"><span>Execution time</span><strong>--</strong><small>Execute to display</small></div>
             </div>
             <div class="graph-canvas">
               <div class="graph-flow">
@@ -619,6 +857,18 @@
                 <div class="graph-op"><strong>Add</strong><span>Plus364</span></div>
                 <div class="graph-op"><strong>Relu</strong><span>ReLU366</span></div>
                 <div class="graph-op"><strong>MaxPool</strong><span>Pooling398</span></div>
+                <div class="graph-op"><strong>Conv</strong><span>Convolution404</span></div>
+                <div class="graph-op"><strong>Add</strong><span>Plus406</span></div>
+                <div class="graph-op"><strong>Relu</strong><span>ReLU408</span></div>
+                <div class="graph-op"><strong>Conv</strong><span>Convolution430</span></div>
+                <div class="graph-op"><strong>Add</strong><span>Plus432</span></div>
+                <div class="graph-op"><strong>Relu</strong><span>ReLU434</span></div>
+                <div class="graph-op"><strong>MaxPool</strong><span>Pooling456</span></div>
+                <div class="graph-op"><strong>Conv</strong><span>Convolution548</span></div>
+                <div class="graph-op"><strong>Add</strong><span>Plus550</span></div>
+                <div class="graph-op"><strong>Relu</strong><span>ReLU552</span></div>
+                <div class="graph-op"><strong>Conv</strong><span>Convolution620</span></div>
+                <div class="graph-op"><strong>Add</strong><span>Plus622</span></div>
                 <div class="graph-op changed"><strong>Dropout</strong><span>editable removal</span></div>
                 <div class="graph-op"><strong>MatMul</strong><span>Times690</span></div>
                 <div class="graph-op changed"><strong>Gemm</strong><span>updated candidate</span></div>
@@ -631,12 +881,10 @@
           <aside class="panel execution-card" aria-label="Execution">
             <div class="panel-head" style="padding:0;border:0">
               <div>
-                <span class="eyebrow">Runtime</span>
                 <h3>Apple M</h3>
               </div>
-              <span class="badge editable">found</span>
             </div>
-            <button class="button primary">Execute 500 runs</button>
+            <button class="button primary">Execute</button>
             <div class="progress"><i></i></div>
             <div class="stat"><span>Status</span><strong>362 / 500</strong></div>
             <p class="muted">The progress bar stays here. This is the only thing moving during baseline execution.</p>
@@ -647,24 +895,36 @@
           <section class="panel">
             <div class="panel-head">
               <div>
-                <span class="eyebrow">Profile</span>
-                <h2>Runtime Gantt</h2>
+                <h2>Operator timings</h2>
               </div>
-              <span class="badge">Apple M · 7.7 ms</span>
+              <span class="badge timing-summary">Apple M, 7.7 ms</span>
             </div>
             <div class="runtime-list">
               <div class="runtime-row"><span>Preprocess</span><div class="track"><i class="bar" style="--w:16%"></i></div><em>1.2 ms</em></div>
               <div class="runtime-row"><span>Convolution362</span><div class="track"><i class="bar" style="--w:12%"></i></div><em>0.9 ms</em></div>
               <div class="runtime-row"><span>Pooling398</span><div class="track"><i class="bar" style="--w:7%"></i></div><em>0.5 ms</em></div>
+              <div class="runtime-row"><span>Convolution404</span><div class="track"><i class="bar" style="--w:18%"></i></div><em>1.4 ms</em></div>
+              <div class="runtime-row"><span>Plus406</span><div class="track"><i class="bar" style="--w:5%"></i></div><em>0.4 ms</em></div>
+              <div class="runtime-row"><span>ReLU408</span><div class="track"><i class="bar" style="--w:4%"></i></div><em>0.3 ms</em></div>
+              <div class="runtime-row"><span>Convolution430</span><div class="track"><i class="bar" style="--w:22%"></i></div><em>1.7 ms</em></div>
+              <div class="runtime-row"><span>Pooling456</span><div class="track"><i class="bar" style="--w:8%"></i></div><em>0.6 ms</em></div>
               <div class="runtime-row"><span>Convolution548</span><div class="track"><i class="bar hot" style="--w:38%"></i></div><em>2.9 ms</em></div>
+              <div class="runtime-row"><span>Plus550</span><div class="track"><i class="bar" style="--w:6%"></i></div><em>0.5 ms</em></div>
+              <div class="runtime-row"><span>ReLU552</span><div class="track"><i class="bar" style="--w:4%"></i></div><em>0.3 ms</em></div>
+              <div class="runtime-row"><span>Convolution620</span><div class="track"><i class="bar" style="--w:26%"></i></div><em>2.0 ms</em></div>
+              <div class="runtime-row"><span>Dropout</span><div class="track"><i class="bar" style="--w:3%"></i></div><em>0.2 ms</em></div>
               <div class="runtime-row"><span>Times690</span><div class="track"><i class="bar" style="--w:10%"></i></div><em>0.8 ms</em></div>
+              <div class="runtime-row"><span>Gemm</span><div class="track"><i class="bar" style="--w:12%"></i></div><em>0.9 ms</em></div>
+              <div class="runtime-row"><span>Plus692</span><div class="track"><i class="bar" style="--w:5%"></i></div><em>0.4 ms</em></div>
             </div>
           </section>
 
           <aside class="panel finding-card">
-            <span class="eyebrow">Selected operator</span>
             <div class="hero-number">2.9 ms</div>
             <strong>Convolution548</strong>
+            <div class="feature-map">
+              <img src="/sample.jpeg" alt="Selected operator feature map" />
+            </div>
             <table class="mini-table">
               <tr><th>Input</th><td>[1, 64, 12, 12]</td></tr>
               <tr><th>Output</th><td>[1, 128, 6, 6]</td></tr>
@@ -675,14 +935,14 @@
         </div>
       </section>
 
-      <button class="button lab lab-entry">Take me to Lab</button>
+      <button class="button lab lab-entry">Go to Workbench</button>
 
       <section class="workspace lab-page" aria-label="Lab workspace">
         <section class="panel lab-shell">
           <div class="lab-title">
             <div>
-              <span class="eyebrow">Graph Lab</span>
-              <h2>Deterministic rewrite workbench</h2>
+              <h2>ONNX Workbench</h2>
+              <p>Stage deterministic graph edits, inspect the rewritten path, and compare the updated model before export.</p>
             </div>
             <div class="lab-actions">
               <button class="button">Back</button>
@@ -694,10 +954,9 @@
           </div>
 
           <div class="lab-layout">
-            <section class="panel" style="box-shadow:none">
+            <section class="panel rewrite-panel">
               <div class="panel-head">
                 <div>
-                  <span class="eyebrow">Candidates</span>
                   <h3>Editable rewrites</h3>
                 </div>
                 <span class="badge editable">12 editable</span>
@@ -727,7 +986,7 @@
                   <tr>
                     <td>Conv + Add</td>
                     <td>Convolution362 + Plus364</td>
-                    <td><span class="badge locked">locked · broadcast bias</span></td>
+                    <td><span class="badge locked">locked</span></td>
                     <td><button class="button" disabled>Locked</button></td>
                   </tr>
                 </tbody>
@@ -735,10 +994,9 @@
             </section>
 
             <section class="updated-graph">
-              <div class="panel updated-canvas" style="box-shadow:none">
+              <div class="panel updated-canvas">
                 <div class="panel-head" style="padding:0 0 10px;border:0">
                   <div>
-                    <span class="eyebrow">Updated Graph Preview</span>
                     <h3>Changed ops highlighted</h3>
                   </div>
                   <span class="badge editable">ready after update</span>

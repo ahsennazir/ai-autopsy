@@ -1525,7 +1525,7 @@ function tensorToFeatureMapUrl(tensor: ort.Tensor) {
   let height = 1
   let channels = 1
   let layout: 'chw' | 'hwc' | 'gray' = 'gray'
-  let offsetFor = (_x: number, _y: number, _channel: number) => 0
+  let offsetFor: (x: number, y: number, channel: number) => number
 
   if (dims.length === 4) {
     const [, dim1, dim2, dim3] = dims
@@ -2207,7 +2207,11 @@ function App() {
   }
 
   useEffect(() => {
-    void refreshRuntimeDevices()
+    const timerId = window.setTimeout(() => {
+      void refreshRuntimeDevices()
+    }, 0)
+
+    return () => window.clearTimeout(timerId)
   }, [])
 
   async function loadModel(file: File) {
@@ -2377,6 +2381,9 @@ function App() {
     setActiveGroup('')
     setDeviceRuns([])
     setRankedTimes([])
+    setSelectedGroupLabel(null)
+    setSelectedNode(null)
+    setFeatureMapUrl(null)
     setBenchmarkProgress(null)
 
     try {
@@ -2481,6 +2488,25 @@ function App() {
       setActiveGroup('')
       setBenchmarkProgress(null)
       setRunState(runs.some((run) => !run.error) ? 'complete' : 'error')
+      const firstSuccessfulRun = runs.find((run) => !run.error)
+      const finalRows = [...rowsByLabel.values()]
+      const defaultRow =
+        firstSuccessfulRun &&
+        finalRows.find(
+          (row) =>
+            row.selectable !== false &&
+            row.times[firstSuccessfulRun.device.id] !== undefined,
+        )
+
+      if (defaultRow) {
+        const defaultGroup = groupByLabel(graph, defaultRow.label)
+        const outputName = tensorOutputName(defaultGroup)
+
+        setSelectedNode(null)
+        setSelectedGroupLabel(defaultRow.label)
+        if (outputName) void inspectTensor(outputName)
+      }
+
       if (!runs.some((run) => !run.error)) {
         setDeviceMessage('Execution failed on every detected runtime.')
       }
@@ -2663,12 +2689,6 @@ function App() {
           : null,
     [graph, selectedGroupLabel, selectedNode],
   )
-  const selectedTensorInfo = graph
-    ? groupTensorInfo(graph, selectedGroup)
-    : { inputs: [], outputs: [] }
-  const selectedStats = graph
-    ? groupStats(graph, selectedGroup)
-    : { graphConstants: 0, parameters: 0, flops: 0, inputBytes: 0, outputBytes: 0 }
   const modelStats = graph
     ? groupStats(graph, null)
     : { graphConstants: 0, parameters: 0, flops: 0, inputBytes: 0, outputBytes: 0 }
@@ -2813,17 +2833,35 @@ function App() {
     analysisDeviceRun?.totalMs && analysisDeviceRun.totalStdMs
       ? (analysisDeviceRun.totalStdMs / analysisDeviceRun.totalMs) * 100
       : 0
-  const selectedTimes = selectedGroupLabel
-    ? rankedTimes.find((row) => row.label === selectedGroupLabel)?.times
-    : undefined
+  const profileRowsForSelectedDevice = analysisDeviceRun
+    ? rankedTimes.filter(
+        (row) =>
+          row.selectable !== false &&
+          row.times[analysisDeviceRun.device.id] !== undefined,
+      )
+    : []
+  const defaultProfileRow = profileRowsForSelectedDevice[0]
   const selectedTimeRow = selectedGroupLabel
     ? rankedTimes.find((row) => row.label === selectedGroupLabel)
     : undefined
-  const selectedReportedTimes = selectedTimes
-    ? Object.entries(selectedTimes).filter(
-        ([deviceId]) => selectedTimeRow?.reported?.[deviceId] !== false,
-      )
-    : []
+  const activeProfileRow = selectedNode
+    ? undefined
+    : selectedTimeRow ?? defaultProfileRow
+  const activeProfileGroup =
+    graph && activeProfileRow ? groupByLabel(graph, activeProfileRow.label) : null
+  const displayedGroup = selectedGroup ?? activeProfileGroup
+  const selectedTensorInfo = graph
+    ? groupTensorInfo(graph, displayedGroup)
+    : { inputs: [], outputs: [] }
+  const selectedDurationMs =
+    analysisDeviceRun &&
+    activeProfileRow?.reported?.[analysisDeviceRun.device.id] !== false
+      ? activeProfileRow?.times[analysisDeviceRun.device.id]
+      : undefined
+  const selectedShare =
+    selectedDurationMs !== undefined && analysisTotalMs
+      ? (selectedDurationMs / analysisTotalMs) * 100
+      : 0
   const rewriteOpportunities = useMemo(
     () => (graph ? buildExactRewriteOpportunities(graph) : []),
     [graph],
@@ -2837,9 +2875,9 @@ function App() {
   const detailTitle =
     selectedNode && selectedGroupLabel === null
       ? nodeMainLayerName(selectedNode)
-      : selectedGroupLabel ?? 'Sample input'
-  const detailLayerName = selectedGroup
-    ? selectedGroupLabel ?? nodeMainLayerName(selectedGroup.nodes[0])
+      : activeProfileRow?.label ?? selectedGroupLabel ?? 'Sample input'
+  const detailLayerName = displayedGroup
+    ? activeProfileRow?.label ?? selectedGroupLabel ?? nodeMainLayerName(displayedGroup.nodes[0])
     : graph?.inputs[0] ?? 'sample.jpeg'
   const hasExecutionResults = deviceRuns.length > 0
   void formatSignedBytes
@@ -2873,45 +2911,41 @@ function App() {
         <div className="brand">
           <div className="pixel" aria-hidden="true" />
           <div>
+            <span className="owner">NorthCorp Labs</span>
             <strong>AI AUTOPSY</strong>
-            <span>model graph · profile · lab</span>
+            <span>internal model forensics</span>
           </div>
         </div>
 
         <div className="model-status">
-          <strong>{graph?.modelName ?? 'No model loaded'}</strong>
-          <span>
-            {graph
-              ? deviceMessage || 'Hardware detection pending'
-              : 'Drop an ONNX model to begin'}
-          </span>
+          <strong>{graph?.modelName ?? 'ONNX inspection console'}</strong>
+          <p>
+            Profile model execution, inspect operator outputs, and stage
+            deterministic graph rewrites before export.
+          </p>
+          <span>{message}</span>
         </div>
 
-        <div className="top-actions">
-          <label className="button">
-            {graph ? 'Change Model' : 'Drop Model'}
-            <input
-              type="file"
-              accept=".onnx"
-              onChange={(event) => {
-                const file = event.target.files?.[0]
-                if (file) void loadModel(file)
-              }}
-            />
-          </label>
-          <button
-            className="button primary"
-            type="button"
-            disabled={
-              !graph ||
-              runState === 'detecting' ||
-              runState === 'running' ||
-              hardwareState === 'detecting'
-            }
-            onClick={executeModel}
-          >
-            {runState === 'running' ? 'Running' : 'Execute'}
-          </button>
+        <div className="model-actions">
+          <span className="model-chip">
+            Runtime Detected:{' '}
+            {runtimeDevices[0]?.label ??
+              (hardwareState === 'detecting' ? 'Detecting' : 'None')}
+          </span>
+          <div className="drop-section">
+            <label className="button">
+              {graph ? 'Change Model' : 'Drop Model'}
+              <input
+                type="file"
+                accept=".onnx"
+                onChange={(event) => {
+                  const file = event.target.files?.[0]
+                  if (file) void loadModel(file)
+                }}
+              />
+            </label>
+            <span className="model-name">{graph?.modelName ?? '.onnx'}</span>
+          </div>
         </div>
       </header>
 
@@ -2920,13 +2954,12 @@ function App() {
           <section className="panel" aria-label="Model graph">
             <div className="panel-head">
               <div>
-                <span className="eyebrow">Model Graph</span>
                 <h2>Execution graph</h2>
               </div>
               <div className="toolbar">
-                <span className="badge">{graph?.nodes.length ?? 0} ops</span>
-                <span className="badge editable">
-                  {editableRewriteOpportunities.length} editable
+                <span className="header-meta">
+                  {graph?.nodes.length ?? 0} ops
+                  {graph ? ` · ${editableRewriteOpportunities.length} editable` : ''}
                 </span>
                 <button
                   className="button"
@@ -2941,12 +2974,12 @@ function App() {
 
             <div className="stat-strip">
               <div className="stat">
-                <span>Inputs</span>
-                <strong>{graph?.inputs.length ?? 0}</strong>
+                <span>Operators</span>
+                <strong>{graph?.nodes.length ?? 0}</strong>
               </div>
               <div className="stat">
-                <span>Outputs</span>
-                <strong>{graph?.outputs.length ?? 0}</strong>
+                <span>Editable</span>
+                <strong>{editableRewriteOpportunities.length}</strong>
               </div>
               <div className="stat">
                 <span>Parameters</span>
@@ -2955,6 +2988,15 @@ function App() {
               <div className="stat">
                 <span>Compute</span>
                 <strong>{graph ? formatFlops(modelStats.flops) : '-'}</strong>
+              </div>
+              <div className="stat">
+                <span>Execution time</span>
+                <strong>
+                  {analysisDeviceRun?.totalMs
+                    ? `${analysisDeviceRun.totalMs.toFixed(1)} ms`
+                    : '--'}
+                </strong>
+                <small>{analysisDeviceRun ? analysisDeviceRun.device.label : 'Execute to display'}</small>
               </div>
             </div>
 
@@ -3019,10 +3061,9 @@ function App() {
           <aside className="panel execution-card" aria-label="Execution">
             <div className="panel-head panel-head-compact">
               <div>
-                <span className="eyebrow">Runtime</span>
-                <h3>{runtimeDevices[0]?.label ?? 'Detecting'}</h3>
+                <h3>{runtimeDevices[0]?.label ?? 'Apple M'}</h3>
               </div>
-              <span className={`badge ${runtimeDevices.length ? 'editable' : ''}`}>
+              <span className="header-meta">
                 {runtimeDevices.length ? 'found' : hardwareState}
               </span>
             </div>
@@ -3037,7 +3078,7 @@ function App() {
               }
               onClick={executeModel}
             >
-              Execute {MEASURED_RUNS} runs
+              Execute
             </button>
             <div className="progress">
               <i
@@ -3080,13 +3121,12 @@ function App() {
             <section className="panel">
               <div className="panel-head">
                 <div>
-                  <span className="eyebrow">Profile</span>
-                  <h2>Runtime Gantt</h2>
+                  <h2>Operator timings</h2>
                 </div>
-                <span className="badge">
+                <span className="header-meta">
                   {analysisDeviceRun
                     ? `${analysisDeviceRun.device.label} · ${analysisTotalMs.toFixed(1)} ms`
-                    : 'Profiler'}
+                    : 'Waiting for timings'}
                 </span>
               </div>
               <div className="runtime-list">
@@ -3106,7 +3146,7 @@ function App() {
 
                   return rows.map((row) => {
                     const durationMs = row.times[run.device.id] ?? 0
-                    const isSelected = selectedGroupLabel === row.label
+                    const isSelected = activeProfileRow?.label === row.label
                     const isHot = durationMs / maxMs > 0.6
                     const isReported = row.reported?.[run.device.id] !== false
 
@@ -3142,28 +3182,29 @@ function App() {
             </section>
 
             <aside className="panel finding-card">
-              <span className="eyebrow">Selected operator</span>
-              <div className="feature-preview">
-                <img
-                  src={featureMapUrl ?? '/sample.jpeg'}
-                  alt={featureMapUrl ? `${detailTitle} feature map` : 'Sample input'}
-                />
+              <div className="finding-card-head">
+                <div className="hero-number">
+                  {selectedDurationMs !== undefined
+                    ? `${selectedDurationMs.toFixed(1)} ms`
+                    : activeProfileRow
+                      ? 'fused'
+                      : '--'}
+                </div>
+                <strong>{detailTitle}</strong>
+                {inspectionMessage ? (
+                  <p className="muted">{inspectionMessage}</p>
+                ) : null}
               </div>
-              <div className="hero-number">
-                {selectedReportedTimes[0]
-                  ? `${selectedReportedTimes[0][1].toFixed(1)} ms`
-                  : selectedTimeRow
-                    ? 'fused'
-                    : '--'}
+              <div className="feature-block">
+                <div className="feature-preview">
+                  <img
+                    src={featureMapUrl ?? '/sample.jpeg'}
+                    alt={featureMapUrl ? `${detailTitle} feature map` : 'Sample input'}
+                  />
+                </div>
               </div>
-              <strong>{detailTitle}</strong>
-              {inspectionMessage ? <p className="muted">{inspectionMessage}</p> : null}
               <table className="mini-table">
                 <tbody>
-                  <tr>
-                    <th>Layer</th>
-                    <td>{detailLayerName}</td>
-                  </tr>
                   <tr>
                     <th>Input</th>
                     <td>{selectedTensorInfo.inputs[0]?.shape ?? '-'}</td>
@@ -3173,12 +3214,18 @@ function App() {
                     <td>{selectedTensorInfo.outputs[0]?.shape ?? '-'}</td>
                   </tr>
                   <tr>
-                    <th>Compute</th>
-                    <td>{formatFlops(selectedStats.flops)}</td>
+                    <th>Share</th>
+                    <td>{selectedShare ? formatPercent(selectedShare) : '-'}</td>
                   </tr>
                   <tr>
                     <th>Source</th>
-                    <td>{selectedReportedTimes.length ? 'ORT Profiler' : 'ONNX Graph'}</td>
+                    <td>
+                      {selectedDurationMs !== undefined ? 'ORT Profiler' : 'ONNX Graph'}
+                    </td>
+                  </tr>
+                  <tr>
+                    <th>Layer</th>
+                    <td>{detailLayerName}</td>
                   </tr>
                 </tbody>
               </table>
@@ -3197,7 +3244,7 @@ function App() {
               ?.scrollIntoView({ behavior: 'smooth' })
           }
         >
-          Take me to Lab
+          Go to Workbench
         </button>
       ) : null}
 
@@ -3206,8 +3253,11 @@ function App() {
           <section className="panel lab-shell">
             <div className="lab-title">
               <div>
-                <span className="eyebrow">Graph Lab</span>
-                <h2>Deterministic rewrite workbench</h2>
+                <h2>ONNX Workbench</h2>
+                <p>
+                  Stage deterministic graph edits, inspect the rewritten path,
+                  and compare the updated model before export.
+                </p>
               </div>
               <div className="lab-actions">
                 <button
@@ -3277,7 +3327,6 @@ function App() {
               <section className="panel lab-inner-panel">
                 <div className="panel-head">
                   <div>
-                    <span className="eyebrow">Candidates</span>
                     <h3>Editable rewrites</h3>
                   </div>
                   <span className="badge editable">
@@ -3362,7 +3411,6 @@ function App() {
                 <div className="panel updated-canvas">
                   <div className="panel-head panel-head-compact">
                     <div>
-                      <span className="eyebrow">Updated Graph Preview</span>
                       <h3>Changed ops highlighted</h3>
                     </div>
                     <span className="badge editable">
