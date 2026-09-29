@@ -101,6 +101,9 @@ type WebGpuProfileEvent = {
 }
 
 const MEASURED_RUNS = 500
+const publicAsset = (path: string) =>
+  `${import.meta.env.BASE_URL}${path.replace(/^\//, '')}`
+
 function readMessage<T>(
   reader: Reader,
   parse: (reader: Reader, end: number) => T,
@@ -1985,7 +1988,7 @@ async function detectRuntimeDevices() {
 async function loadSampleImage() {
   const image = new Image()
   image.decoding = 'async'
-  image.src = '/sample.jpeg'
+  image.src = publicAsset('sample.jpeg')
 
   await image.decode()
 
@@ -3284,7 +3287,7 @@ function App() {
                   }`}
                 >
                   <img
-                    src={featureMapUrl ?? '/sample.jpeg'}
+                    src={featureMapUrl ?? publicAsset('sample.jpeg')}
                     alt={featureMapUrl ? `${detailTitle} feature map` : 'Sample input'}
                   />
                 </div>
