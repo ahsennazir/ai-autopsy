@@ -2062,30 +2062,30 @@
 /* Exact mockup skin: keep last so the wired React UI renders like public/ui-mockup.html. */
 body {
   background:
-    radial-gradient(circle at 18% 0%, rgba(139, 92, 246, 0.16), transparent 30%),
-    radial-gradient(circle at 82% 8%, rgba(34, 211, 238, 0.12), transparent 28%),
-    linear-gradient(rgba(34, 211, 238, 0.06) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(34, 211, 238, 0.06) 1px, transparent 1px),
-    #0b1120;
+    radial-gradient(circle at 18% 0%, rgba(var(--aa-violet-rgb), 0.06), transparent 32%),
+    radial-gradient(circle at 82% 8%, rgba(var(--aa-blue-rgb), 0.06), transparent 30%),
+    linear-gradient(rgba(var(--aa-blue-rgb), 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(var(--aa-blue-rgb), 0.035) 1px, transparent 1px),
+    var(--aa-bg);
   background-size: 26px 26px;
 }
 
 .mockup-wired {
-  --aa-bg: #0b1120;
-  --aa-panel: #111827;
-  --aa-panel-soft: #0f172a;
-  --aa-ink: #f8fafc;
-  --aa-muted: #94a3b8;
-  --aa-line: rgba(148, 163, 184, 0.2);
-  --aa-line-strong: rgba(34, 211, 238, 0.5);
-  --aa-blue: #22d3ee;
-  --aa-blue-2: #8b5cf6;
-  --aa-blue-soft: rgba(34, 211, 238, 0.12);
-  --aa-violet-soft: rgba(139, 92, 246, 0.16);
-  --aa-green: #34d399;
-  --aa-green-soft: rgba(52, 211, 153, 0.14);
-  --aa-changed: rgba(34, 211, 238, 0.18);
-  --aa-shadow: rgba(0, 0, 0, 0.32);
+  --aa-panel: #ffffff;
+  --aa-panel-soft: #f8fafc;
+  --aa-tint: #e9eef5;
+  --aa-ink: #0f172a;
+  --aa-muted: #64748b;
+  --aa-line: #e2e8f0;
+  --aa-line-strong: rgba(var(--aa-blue-rgb), 0.32);
+  --aa-blue: #2563eb;
+  --aa-blue-2: #7c3aed;
+  --aa-blue-soft: rgba(var(--aa-blue-rgb), 0.08);
+  --aa-violet-soft: rgba(var(--aa-violet-rgb), 0.08);
+  --aa-green: #059669;
+  --aa-green-soft: rgba(5, 150, 105, 0.1);
+  --aa-changed: rgba(var(--aa-blue-rgb), 0.1);
+  --aa-shadow: rgba(15, 23, 42, 0.06);
   width: min(1440px, calc(100% - 56px));
   margin: 0 auto;
   padding: 28px 0 72px;
@@ -2103,16 +2103,15 @@ body {
   min-height: 132px;
   padding: 14px 14px 12px;
   overflow: hidden;
-  border: 1px solid rgba(184, 199, 225, 0.2);
+  border: 1px solid var(--aa-line);
   border-radius: 14px;
   background:
-    radial-gradient(circle at 18% 0%, rgba(34, 211, 238, 0.22), transparent 36%),
-    radial-gradient(circle at 82% 0%, rgba(139, 92, 246, 0.24), transparent 34%),
-    linear-gradient(135deg, #0b1120 0%, #111827 52%, #172033 100%);
+    radial-gradient(circle at 18% 0%, rgba(var(--aa-blue-rgb), 0.08), transparent 36%),
+    radial-gradient(circle at 82% 0%, rgba(var(--aa-violet-rgb), 0.07), transparent 34%),
+    linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
   box-shadow:
-    0 24px 70px rgba(0, 0, 0, 0.38),
-    0 0 0 1px rgba(34, 211, 238, 0.08),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 12px 32px rgba(15, 23, 42, 0.06);
   backdrop-filter: none;
 }
 
@@ -2129,10 +2128,10 @@ body {
   border: 1px solid color-mix(in srgb, var(--aa-blue) 62%, var(--aa-line));
   border-radius: 8px;
   background:
-    linear-gradient(135deg, rgba(34, 211, 238, 0.92), rgba(139, 92, 246, 0.58)),
+    linear-gradient(135deg, rgba(var(--aa-blue-rgb), 0.92), rgba(var(--aa-violet-rgb), 0.58)),
     linear-gradient(90deg, rgba(255, 255, 255, 0.18) 0 6px, transparent 6px 12px);
   box-shadow:
-    0 0 28px rgba(34, 211, 238, 0.22),
+    0 0 28px rgba(var(--aa-blue-rgb), 0.22),
     inset 0 0 0 1px rgba(255, 255, 255, 0.28);
 }
 
@@ -2171,9 +2170,9 @@ body {
   border: 1px solid var(--aa-line);
   border-radius: 10px;
   background:
-    linear-gradient(90deg, rgba(34, 211, 238, 0.12), transparent 72%),
-    rgba(17, 24, 39, 0.8);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    linear-gradient(90deg, rgba(var(--aa-blue-rgb), 0.12), transparent 72%),
+    var(--aa-panel);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
   text-align: left;
 }
 
@@ -2223,9 +2222,9 @@ body {
   align-items: center;
   gap: 10px;
   padding: 5px;
-  border: 1px solid rgba(209, 222, 244, 0.22);
+  border: 1px solid var(--aa-line);
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.07);
+  background: var(--aa-panel-soft);
 }
 
 .mockup-wired .model-name {
@@ -2242,11 +2241,11 @@ body {
 .mockup-wired .topbar .button,
 .mockup-wired .model-actions .button {
   border-color: var(--aa-line-strong);
-  background: rgba(34, 211, 238, 0.08);
+  background: rgba(var(--aa-blue-rgb), 0.08);
   color: var(--aa-ink);
   box-shadow:
-    0 0 18px rgba(34, 211, 238, 0.08),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    0 0 18px rgba(var(--aa-blue-rgb), 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 
 .mockup-wired .workspace {
@@ -2271,7 +2270,7 @@ body {
   background: var(--aa-panel);
   box-shadow:
     0 18px 42px var(--aa-shadow),
-    0 0 0 1px rgba(34, 211, 238, 0.04);
+    0 0 0 1px rgba(var(--aa-blue-rgb), 0.04);
 }
 
 .mockup-wired .panel-head {
@@ -2314,7 +2313,7 @@ body {
 
 .mockup-wired .button:hover:not(:disabled) {
   border-color: var(--aa-blue);
-  box-shadow: 0 0 18px rgba(34, 211, 238, 0.16);
+  box-shadow: 0 0 18px rgba(var(--aa-blue-rgb), 0.16);
 }
 
 .mockup-wired label.button {
@@ -2331,7 +2330,7 @@ body {
 
 .mockup-wired .button.primary {
   background: linear-gradient(90deg, var(--aa-blue), var(--aa-blue-2));
-  color: #0b1120;
+  color: #ffffff;
 }
 
 .mockup-wired .button.lab {
@@ -2365,7 +2364,7 @@ body {
   padding: 2px;
   border: 1px solid color-mix(in srgb, var(--aa-blue-2) 22%, var(--aa-line));
   border-radius: 6px;
-  background: color-mix(in srgb, var(--aa-panel-soft) 84%, black);
+  background: color-mix(in srgb, var(--aa-panel-soft) 84%, var(--aa-tint));
 }
 
 .mockup-wired .chart-mode-toggle button {
@@ -2383,7 +2382,7 @@ body {
 
 .mockup-wired .chart-mode-toggle button.active {
   background: linear-gradient(90deg, var(--aa-blue), var(--aa-blue-2));
-  color: #0b1120;
+  color: #ffffff;
 }
 
 .mockup-wired .panel-head-compact {
@@ -2450,9 +2449,9 @@ body {
   max-height: 360px;
   padding: 18px;
   background:
-    linear-gradient(rgba(34, 211, 238, 0.055) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(34, 211, 238, 0.055) 1px, transparent 1px),
-    color-mix(in srgb, var(--aa-panel-soft) 84%, black);
+    linear-gradient(rgba(var(--aa-blue-rgb), 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(var(--aa-blue-rgb), 0.055) 1px, transparent 1px),
+    color-mix(in srgb, var(--aa-panel-soft) 84%, var(--aa-tint));
   background-size: 24px 24px;
 }
 
@@ -2497,14 +2496,14 @@ body {
 
 .mockup-wired .graph-op.changed-add {
   border-color: color-mix(in srgb, var(--aa-blue) 52%, var(--aa-line-strong));
-  background: linear-gradient(180deg, rgba(34, 211, 238, 0.18), rgba(34, 211, 238, 0.08));
+  background: linear-gradient(180deg, rgba(var(--aa-blue-rgb), 0.18), rgba(var(--aa-blue-rgb), 0.08));
   color: var(--aa-blue);
 }
 
 .mockup-wired .graph-op.changed-remove {
   border-color: color-mix(in srgb, var(--aa-blue-2) 72%, var(--aa-line));
-  background: linear-gradient(180deg, rgba(139, 92, 246, 0.22), rgba(139, 92, 246, 0.08));
-  color: #c4b5fd;
+  background: linear-gradient(180deg, rgba(var(--aa-violet-rgb), 0.22), rgba(var(--aa-violet-rgb), 0.08));
+  color: var(--aa-blue-2);
 }
 
 .mockup-wired .graph-op strong,
@@ -2653,7 +2652,7 @@ body {
   transform: translateY(-50%);
   border: 1px dotted color-mix(in srgb, var(--aa-blue-2) 48%, var(--aa-line-strong));
   border-radius: 999px;
-  background: color-mix(in srgb, var(--aa-panel) 84%, black);
+  background: color-mix(in srgb, var(--aa-panel) 84%, var(--aa-tint));
   color: var(--aa-muted);
   font-family: var(--mono);
   font-size: 9px;
@@ -2745,7 +2744,7 @@ body {
   right: 22px;
   bottom: 22px;
   z-index: 10;
-  box-shadow: 0 14px 34px rgba(34, 211, 238, 0.18);
+  box-shadow: 0 14px 34px rgba(var(--aa-blue-rgb), 0.18);
 }
 
 .mockup-wired .lab-page {
@@ -2760,12 +2759,12 @@ body {
   border-top: 0;
   border-radius: 14px;
   background:
-    radial-gradient(circle at 10% 0%, rgba(34, 211, 238, 0.14), transparent 36%),
-    radial-gradient(circle at 82% 0%, rgba(139, 92, 246, 0.14), transparent 34%),
-    linear-gradient(180deg, #111827 0%, var(--aa-panel) 280px);
+    radial-gradient(circle at 10% 0%, rgba(var(--aa-blue-rgb), 0.14), transparent 36%),
+    radial-gradient(circle at 82% 0%, rgba(var(--aa-violet-rgb), 0.14), transparent 34%),
+    linear-gradient(180deg, var(--aa-panel-soft) 0%, var(--aa-panel) 280px);
   box-shadow:
-    0 24px 60px rgba(0, 0, 0, 0.28),
-    0 0 32px rgba(34, 211, 238, 0.06),
+    0 12px 32px rgba(15, 23, 42, 0.06),
+    0 0 32px rgba(var(--aa-blue-rgb), 0.06),
     inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
@@ -2778,8 +2777,8 @@ body {
   border-top: 5px solid var(--aa-blue);
   border-bottom: 1px solid color-mix(in srgb, var(--aa-blue-2) 22%, var(--aa-line));
   background:
-    linear-gradient(90deg, rgba(34, 211, 238, 0.1), transparent 70%),
-    rgba(15, 23, 42, 0.58);
+    linear-gradient(90deg, rgba(var(--aa-blue-rgb), 0.1), transparent 70%),
+    var(--aa-panel-soft);
 }
 
 .mockup-wired .lab-title h2 {
@@ -2802,7 +2801,7 @@ body {
   padding: 6px;
   border: 1px solid color-mix(in srgb, var(--aa-blue-2) 18%, var(--aa-line));
   border-radius: 9px;
-  background: rgba(15, 23, 42, 0.68);
+  background: var(--aa-panel-soft);
 }
 
 .mockup-wired .lab-layout {
@@ -2815,7 +2814,7 @@ body {
 
 .mockup-wired .rewrite-panel {
   box-shadow: none;
-  background: color-mix(in srgb, var(--aa-panel) 92%, black);
+  background: color-mix(in srgb, var(--aa-panel) 92%, var(--aa-tint));
 }
 
 .mockup-wired .rewrite-panel {
@@ -2848,7 +2847,7 @@ body {
   position: sticky;
   top: 0;
   z-index: 1;
-  background: color-mix(in srgb, var(--aa-panel) 94%, black);
+  background: color-mix(in srgb, var(--aa-panel) 94%, var(--aa-tint));
 }
 
 .mockup-wired .table {
@@ -2873,31 +2872,31 @@ body {
 }
 
 .mockup-wired .rewrite-scroll tbody tr:nth-child(odd) td {
-  background: rgba(15, 23, 42, 0.42);
+  background: var(--aa-panel-soft);
 }
 
 .mockup-wired .rewrite-scroll tbody tr:nth-child(even) td {
-  background: rgba(34, 211, 238, 0.04);
+  background: rgba(var(--aa-blue-rgb), 0.04);
 }
 
 .mockup-wired .rewrite-scroll tbody tr:hover td {
-  background: rgba(34, 211, 238, 0.1);
+  background: rgba(var(--aa-blue-rgb), 0.1);
 }
 
 .mockup-wired .rewrite-scroll tbody tr.rewrite-remove td {
-  background: linear-gradient(180deg, rgba(139, 92, 246, 0.2), rgba(139, 92, 246, 0.08));
+  background: linear-gradient(180deg, rgba(var(--aa-violet-rgb), 0.2), rgba(var(--aa-violet-rgb), 0.08));
 }
 
 .mockup-wired .rewrite-scroll tbody tr.rewrite-add td {
-  background: linear-gradient(180deg, rgba(34, 211, 238, 0.18), rgba(34, 211, 238, 0.07));
+  background: linear-gradient(180deg, rgba(var(--aa-blue-rgb), 0.18), rgba(var(--aa-blue-rgb), 0.07));
 }
 
 .mockup-wired .rewrite-scroll tbody tr.rewrite-remove:hover td {
-  background: linear-gradient(180deg, rgba(139, 92, 246, 0.28), rgba(139, 92, 246, 0.12));
+  background: linear-gradient(180deg, rgba(var(--aa-violet-rgb), 0.28), rgba(var(--aa-violet-rgb), 0.12));
 }
 
 .mockup-wired .rewrite-scroll tbody tr.rewrite-add:hover td {
-  background: linear-gradient(180deg, rgba(34, 211, 238, 0.26), rgba(34, 211, 238, 0.12));
+  background: linear-gradient(180deg, rgba(var(--aa-blue-rgb), 0.26), rgba(var(--aa-blue-rgb), 0.12));
 }
 
 .mockup-wired .rewrite-scroll tbody tr.rewrite-locked td,
@@ -2962,9 +2961,9 @@ body {
   padding: 8px 9px;
   border: 1px solid color-mix(in srgb, var(--aa-blue) 34%, var(--aa-line));
   border-radius: 6px;
-  background: #111827;
-  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.34);
-  color: var(--aa-ink);
+  background: #0f172a;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.18);
+  color: #f8fafc;
   font-family: Geist, Inter, ui-sans-serif, system-ui, sans-serif;
   font-size: 11px;
   font-weight: 650;
@@ -2992,7 +2991,7 @@ body {
   padding: 12px;
   border: 1px solid color-mix(in srgb, var(--aa-blue-2) 20%, var(--aa-line));
   border-radius: 8px;
-  background: color-mix(in srgb, var(--aa-panel) 92%, black);
+  background: color-mix(in srgb, var(--aa-panel) 92%, var(--aa-tint));
 }
 
 .mockup-wired .updated-graph {
@@ -3064,22 +3063,22 @@ body {
   border-width: 1px;
   box-shadow:
     inset 0 3px 0 currentColor,
-    0 0 18px rgba(34, 211, 238, 0.16);
+    0 0 18px rgba(var(--aa-blue-rgb), 0.16);
 }
 
 .mockup-wired .mini-op.changed-rewrite,
 .mockup-wired .mini-op.changed-add {
   border-color: color-mix(in srgb, var(--aa-blue) 52%, var(--aa-line));
   background:
-    linear-gradient(180deg, rgba(34, 211, 238, 0.2), rgba(34, 211, 238, 0.08));
+    linear-gradient(180deg, rgba(var(--aa-blue-rgb), 0.2), rgba(var(--aa-blue-rgb), 0.08));
   color: var(--aa-blue);
 }
 
 .mockup-wired .mini-op.changed-remove {
   border-color: color-mix(in srgb, var(--aa-blue-2) 70%, var(--aa-line));
   background:
-    linear-gradient(180deg, rgba(139, 92, 246, 0.22), rgba(139, 92, 246, 0.08));
-  color: #c4b5fd;
+    linear-gradient(180deg, rgba(var(--aa-violet-rgb), 0.22), rgba(var(--aa-violet-rgb), 0.08));
+  color: var(--aa-blue-2);
 }
 
 .mockup-wired .result-placeholder {
@@ -3089,7 +3088,7 @@ body {
   border: 1px dashed color-mix(in srgb, var(--aa-blue-2) 34%, var(--aa-line-strong));
   border-radius: 6px;
   color: var(--aa-muted);
-  background: color-mix(in srgb, var(--aa-panel) 78%, black);
+  background: color-mix(in srgb, var(--aa-panel) 78%, var(--aa-tint));
   text-align: center;
 }
 
@@ -3102,7 +3101,7 @@ body {
   border-radius: 8px;
   background:
     linear-gradient(180deg, color-mix(in srgb, var(--aa-blue-soft) 58%, transparent), transparent 170px),
-    color-mix(in srgb, var(--aa-panel) 92%, black);
+    color-mix(in srgb, var(--aa-panel) 92%, var(--aa-tint));
 }
 
 .mockup-wired .result-head,
@@ -3149,7 +3148,7 @@ body {
   padding: 10px;
   border: 1px solid color-mix(in srgb, var(--aa-blue-2) 16%, var(--aa-line));
   border-radius: 6px;
-  background: rgba(15, 23, 42, 0.62);
+  background: var(--aa-panel-soft);
 }
 
 .mockup-wired .result-grid h4 {
